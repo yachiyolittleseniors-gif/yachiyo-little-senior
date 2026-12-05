@@ -66,7 +66,6 @@ window.boardAccessReady=(async function requireBoardPassword(){
   const reloadKey='yachiyoAttendanceReloadPass';
   const reloadExpiryKey='yachiyoAttendanceReloadPassExpires';
   const passkeyKey='yachiyoBoardPasskeyRegistered';
-  const passkeySkipUntilKey='yachiyoBoardPasskeySkipUntil';
   const passkeyJustVerifiedKey='yachiyoBoardPasskeyJustVerified';
   const passkeyJustVerifiedLifetime=20*1000;
   const reloadLifetime=12*60*60*1000;
@@ -108,36 +107,15 @@ window.boardAccessReady=(async function requireBoardPassword(){
     try{sessionStorage.removeItem(passkeyJustVerifiedKey)}catch(e){}
   }
 
-  function isAppleMobilePasskeyDevice(){
-    const ua=String(navigator.userAgent||'');
-    // iPadOS may identify itself as Macintosh when desktop browsing is used.
-    return /iPhone|iPad|iPod/i.test(ua)||
-      (navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
-  }
-  function shouldAutoTryPasskey(){
-    // A saved passkey can outlive this site's localStorage marker, on iCloud
-    // Keychain as well as Android's Google Password Manager. In particular,
-    // older Android cancellation code sometimes erased the marker.
-    // This function is called only for a deliberate Home -> Team entry,
-    // never on reload, Safari restoration or an untrusted direct visit.
-    // The passkey verification still happens on the server: no local marker
-    // is treated as an authentication credential.
-    const mobilePasskeyDevice=isAppleMobilePasskeyDevice()||
-      /Android/i.test(navigator.userAgent||'');
-    try{
-      const skipUntil=Number(sessionStorage.getItem(passkeySkipUntilKey)||0);
-      if(Number.isFinite(skipUntil)&&skipUntil>Date.now())return false;
-      if(localStorage.getItem(passkeyKey)==='1')return true;
-      return mobilePasskeyDevice;
-    }catch(e){
-      return mobilePasskeyDevice;
+  async function chooseLoginMethod(){
+    if(document.readyState==='loading'){
+      await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
     }
-  }
-  function temporarilySkipPasskey(){
-    try{sessionStorage.setItem(passkeySkipUntilKey,String(Date.now()+10*60*1000))}catch(e){}
-  }
-  function clearPasskeySkip(){
-    try{sessionStorage.removeItem(passkeySkipUntilKey)}catch(e){}
+    if(boardLoginExitStarted||boardDocumentSuspended)return '';
+    const dialog=document.getElementById('boardLoginChoice');
+    if(!dialog?.showModal)return 'password';
+    dialog.showModal();
+    return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
   }
   async function verify(value){
     const response=await fetch('/.netlify/functions/site-data?section=access-settings',{
@@ -163,12 +141,6 @@ window.boardAccessReady=(async function requireBoardPassword(){
   }
   let passkeyAttempt=null;
   async function verifyPasskey(){
-    // A deliberate Home -> Team Page tap is the authority to start WebAuthn.
-    // Do not rely on the browser-local registration marker here: Safari/Chrome,
-    // Home Screen launches, iCloud Keychain restores, and cleared site data can
-    // lose that marker even while the passkey itself still exists.
-    if(!window.YLSPasskeys?.supported())return false;
-    if(!shouldAutoTryPasskey())return false;
     if(passkeyAttempt)return passkeyAttempt;
     passkeyAttempt=(async()=>{
       try{
@@ -179,7 +151,6 @@ window.boardAccessReady=(async function requireBoardPassword(){
         rememberPasskeyVerification()
         try{localStorage.setItem(passkeyKey,'1')}catch(_){}
         try{sessionStorage.removeItem('yachiyoBoardPasskeyNeedsReregister')}catch(_){}
-        clearPasskeySkip();
         boardAccessAuthorized=true;
         document.documentElement.style.visibility='';
         return true;
@@ -192,7 +163,6 @@ window.boardAccessReady=(async function requireBoardPassword(){
         // was deleted: do not clear the device's registered state on cancellation.
         // Avoid repeat dialogs in this entry, but a new Home lock tap may retry.
         if(e?.name==='NotAllowedError'){
-          temporarilySkipPasskey();
           return false;
         }
         const cancelled=e?.name==='AbortError'||
@@ -273,7 +243,7 @@ window.boardAccessReady=(async function requireBoardPassword(){
   // Safari/Chrome do not always preserve the one-use intent marker when
   // opening the team page from a cached Home page or a dynamically inserted link.
   // Treat a visible, same-origin navigation from Home as an equally valid user
-  // gesture so passkey/Face ID is attempted before falling back to the password.
+  // gesture so the visitor can choose how to sign in.
   let cameFromHome=false;
   try{
     const ref=new URL(document.referrer||'',location.href);
@@ -285,16 +255,17 @@ window.boardAccessReady=(async function requireBoardPassword(){
   if(!freshHomeEntry&&!directForegroundEntry)return returnToTeamHome();
 
   if(deliberateHomeEntry){
-    // A NotAllowedError (often user cancellation) suppresses repeated native
-    // passkey sheets during the current entry attempt. A new intentional
-    // Home -> Team tap must be allowed to try the existing passkey again.
-    // Never reset this safeguard for reloads, direct links, or BFCache restores.
-    clearPasskeySkip();
-    const passkeyResult=await verifyPasskey();
-    if(boardLoginExitStarted||boardDocumentSuspended)return false;
-    if(passkeyResult===true)return true;
-    // Cancelling Face ID must not trigger another native dialog or loop.
-    if(passkeyResult==='cancelled')return returnToTeamHome();
+    if(window.YLSPasskeys?.supported()){
+      const method=await chooseLoginMethod();
+      if(boardLoginExitStarted||boardDocumentSuspended)return false;
+      if(!method)return returnToTeamHome();
+      if(method==='passkey'){
+        const passkeyResult=await verifyPasskey();
+        if(boardLoginExitStarted||boardDocumentSuspended)return false;
+        if(passkeyResult===true)return true;
+        if(passkeyResult==='cancelled')return returnToTeamHome();
+      }
+    }
   }
 
   // Unregistered or unsupported passkeys, expired registrations, transient
