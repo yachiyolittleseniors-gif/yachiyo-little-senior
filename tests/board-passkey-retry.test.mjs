@@ -6,7 +6,6 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../board-access.js', import.meta.url), 'utf8');
 const navigationSource = readFileSync(new URL('../mobile-navigation.js', import.meta.url), 'utf8');
 const entryKey = 'yachiyoBoardEntryIntentV2';
-const skipKey = 'yachiyoBoardPasskeySkipUntil';
 
 function memoryStorage() {
   const data = new Map();
@@ -17,7 +16,7 @@ function memoryStorage() {
   };
 }
 
-async function visit({ session, local, nonce = '', destination = 'https://team.example/board.html', referrer = 'https://team.example/', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', supported = true, authenticate, verifyAccess }) {
+async function visit({ session, local, nonce = '', destination = 'https://team.example/board.html', referrer = 'https://team.example/', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', supported = true, choose = async () => 'passkey', authenticate, verifyAccess }) {
   if (nonce) session.setItem(entryKey, JSON.stringify({ nonce, at: Date.now() }));
   const target = new URL(destination);
   if (nonce) {
@@ -39,6 +38,16 @@ async function visit({ session, local, nonce = '', destination = 'https://team.e
     document: {
       documentElement: { style: {} },
       addEventListener() {},
+      getElementById(id) {
+        assert.equal(id, 'boardLoginChoice');
+        return {
+          showModal() { assert.equal(passkeyCalls, 0); },
+          addEventListener(event, listener) {
+            assert.equal(event, 'close');
+            choose().then(method => { this.returnValue = method; listener(); });
+          },
+        };
+      },
       referrer,
       visibilityState: 'visible',
     },
@@ -80,6 +89,24 @@ async function visit({ session, local, nonce = '', destination = 'https://team.e
   const allowed = await sandbox.window.boardAccessReady;
   return { allowed, passkeyCalls, passwordCalls, redirects, verifiedPasswords, visibility: sandbox.document.documentElement.style.visibility };
 }
+
+test('opening from Home waits for a choice and password entry never invokes a passkey', async () => {
+  const local = memoryStorage(), session = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyRegistered', '1');
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'bound-id');
+  let choosePassword, nativeCalls = 0;
+  const pending = visit({ local, session,
+    choose: () => new Promise(resolve => { choosePassword = resolve; }),
+    authenticate: async () => { nativeCalls++; },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(nativeCalls, 0);
+  choosePassword('password');
+  const result = await pending;
+  assert.equal(result.passkeyCalls, 0);
+  assert.equal(result.passwordCalls, 1);
+  assert.equal(local.getItem('yachiyoBoardPasskeyCredentialID'), 'bound-id');
+});
 
 // Run the shipped navigation listener, including its capture phase, before
 // loading the destination's real board-access script. No server data is read.
@@ -129,7 +156,6 @@ test('canceling a team passkey does not suppress it on the next Home lock tap', 
   assert.equal(first.passkeyCalls, 1);
   assert.equal(first.passwordCalls, 1, 'same canceled navigation can still offer a password');
   assert.deepEqual(first.redirects, ['./']);
-  assert.ok(Number(session.getItem(skipKey)) > Date.now(), 'cancel is temporarily suppressed in this navigation');
 
   const second = await visit({
     session, local, nonce: '22222222-2222-4222-8222-222222222222',
@@ -138,13 +164,11 @@ test('canceling a team passkey does not suppress it on the next Home lock tap', 
   assert.equal(second.allowed, true);
   assert.equal(second.passkeyCalls, 1, 'a fresh Home tap retries the passkey immediately');
   assert.equal(second.passwordCalls, 0);
-  assert.equal(session.getItem(skipKey), null);
   assert.equal(session.getItem('yachiyoAttendancePass'), 'server-verified-token');
 });
 
 test('a visible same-origin Home return retries even if Safari lost the click nonce', async () => {
   const session = memoryStorage(), local = memoryStorage();
-  session.setItem(skipKey, Date.now() + 10 * 60 * 1000);
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const next = await visit({ session, local, authenticate: async () => ({ token: 'verified' }) });
   assert.equal(next.allowed, true);
@@ -184,7 +208,6 @@ test('Android: cancel never clears the registered passkey marker', async () => {
   assert.equal(first.passwordCalls, 1);
   assert.equal(local.getItem('yachiyoBoardPasskeyRegistered'), '1');
   assert.equal(session.getItem('yachiyoBoardPasskeyNeedsReregister'), null);
-  assert.ok(Number(session.getItem(skipKey)) > Date.now());
 
   const next = await visit({
     session, local, userAgent: androidUA,
@@ -194,7 +217,6 @@ test('Android: cancel never clears the registered passkey marker', async () => {
   assert.equal(next.allowed, true);
   assert.equal(next.passkeyCalls, 1);
   assert.equal(next.passwordCalls, 0);
-  assert.equal(session.getItem(skipKey), null);
   assert.equal(local.getItem('yachiyoBoardPasskeyRegistered'), '1');
 });
 
