@@ -16,7 +16,7 @@ function memoryStorage() {
   };
 }
 
-async function visit({ session, local, nonce = '', destination = 'https://team.example/board.html', referrer = 'https://team.example/', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', supported = true, choose = async () => 'passkey', authenticate, verifyAccess }) {
+async function visit({ session, local, nonce = '', destination = 'https://team.example/board.html', referrer = 'https://team.example/', userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', supported = true, authenticate, verifyAccess }) {
   if (nonce) session.setItem(entryKey, JSON.stringify({ nonce, at: Date.now() }));
   const target = new URL(destination);
   if (nonce) {
@@ -38,16 +38,6 @@ async function visit({ session, local, nonce = '', destination = 'https://team.e
     document: {
       documentElement: { style: {} },
       addEventListener() {},
-      getElementById(id) {
-        assert.equal(id, 'boardLoginChoice');
-        return {
-          showModal() { assert.equal(passkeyCalls, 0); },
-          addEventListener(event, listener) {
-            assert.equal(event, 'close');
-            choose().then(method => { this.returnValue = method; listener(); });
-          },
-        };
-      },
       referrer,
       visibilityState: 'visible',
     },
@@ -90,22 +80,13 @@ async function visit({ session, local, nonce = '', destination = 'https://team.e
   return { allowed, passkeyCalls, passwordCalls, redirects, verifiedPasswords, visibility: sandbox.document.documentElement.style.visibility };
 }
 
-test('opening from Home waits for a choice and password entry never invokes a passkey', async () => {
+test('a registration flag alone never triggers credential discovery from Home', async () => {
   const local = memoryStorage(), session = memoryStorage();
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
-  local.setItem('yachiyoBoardPasskeyCredentialID', 'bound-id');
-  let choosePassword, nativeCalls = 0;
-  const pending = visit({ local, session,
-    choose: () => new Promise(resolve => { choosePassword = resolve; }),
-    authenticate: async () => { nativeCalls++; },
-  });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(nativeCalls, 0);
-  choosePassword('password');
-  const result = await pending;
+  const result = await visit({ local, session });
   assert.equal(result.passkeyCalls, 0);
   assert.equal(result.passwordCalls, 1);
-  assert.equal(local.getItem('yachiyoBoardPasskeyCredentialID'), 'bound-id');
+  assert.equal(local.getItem('yachiyoBoardPasskeyRegistered'), '1');
 });
 
 // Run the shipped navigation listener, including its capture phase, before
@@ -145,6 +126,7 @@ function clickBoardLink({ session, fromPath, href }) {
 
 test('canceling a team passkey does not suppress it on the next Home lock tap', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const cancel = new Error('The operation was canceled');
   cancel.name = 'NotAllowedError';
@@ -169,6 +151,7 @@ test('canceling a team passkey does not suppress it on the next Home lock tap', 
 
 test('a visible same-origin Home return retries even if Safari lost the click nonce', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const next = await visit({ session, local, authenticate: async () => ({ token: 'verified' }) });
   assert.equal(next.allowed, true);
@@ -178,6 +161,7 @@ test('a visible same-origin Home return retries even if Safari lost the click no
 
 test('a direct/non-Home navigation never starts passkey automatically', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const next = await visit({
     session, local, referrer: 'https://team.example/schedule',
@@ -198,6 +182,7 @@ function androidCancel() {
 
 test('Android: cancel never clears the registered passkey marker', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const first = await visit({
     session, local, userAgent: androidUA,
@@ -222,6 +207,7 @@ test('Android: cancel never clears the registered passkey marker', async () => {
 
 test('Android: recover a marker cleared by the previous broken cancellation handler', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   session.setItem('yachiyoBoardPasskeyNeedsReregister', '1');
   const next = await visit({
     session, local, userAgent: androidUA,
@@ -235,8 +221,9 @@ test('Android: recover a marker cleared by the previous broken cancellation hand
   assert.equal(session.getItem('yachiyoBoardPasskeyNeedsReregister'), null);
 });
 
-test('Android: without a local registration marker, an existing synced passkey can still authenticate', async () => {
+test('Android: a saved credential still works after loss of the registration flag', async () => {
   const session = memoryStorage(), local = memoryStorage();
+  local.setItem('yachiyoBoardPasskeyCredentialID', 'saved-credential');
   const next = await visit({
     session, local, userAgent: androidUA,
     nonce: '66666666-6666-4666-8666-666666666666',
@@ -249,7 +236,7 @@ test('Android: without a local registration marker, an existing synced passkey c
   assert.equal(session.getItem('yachiyoAttendancePass'), 'verified-synced-android-passkey');
 });
 
-test('Android: a device with no passkey falls back to password after one attempt', async () => {
+test('Android: a device with no saved credential goes directly to password', async () => {
   const session = memoryStorage(), local = memoryStorage();
   const next = await visit({
     session, local, userAgent: androidUA,
@@ -257,7 +244,7 @@ test('Android: a device with no passkey falls back to password after one attempt
     authenticate: async () => { throw androidCancel(); },
   });
   assert.equal(next.allowed, false);
-  assert.equal(next.passkeyCalls, 1, 'one native attempt, not a repeated dialog loop');
+  assert.equal(next.passkeyCalls, 0, 'no native credential discovery');
   assert.equal(next.passwordCalls, 1, 'password login remains available');
   assert.equal(local.getItem('yachiyoBoardPasskeyRegistered'), null);
 });
@@ -358,6 +345,7 @@ test('an internal calendar link never grants access with an absent or expired se
 test('a Home link to the calendar still starts a fresh authenticated board entry', async () => {
   const session = memoryStorage(), local = memoryStorage();
   session.setItem('yachiyoAttendancePass', 'old-server-token');
+  local.setItem("yachiyoBoardPasskeyCredentialID", "saved-credential");
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   const target = clickBoardLink({ session, fromPath: '/', href: '/board?focus=schedule' });
   assert.equal(target.searchParams.get('entry'), 'home');

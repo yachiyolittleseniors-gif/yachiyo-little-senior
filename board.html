@@ -24,26 +24,6 @@
 .baseball-score-link span { color: #88651e; }
 .baseball-score-link:hover { background: #fbf2da; }
 .baseball-score-link:focus-visible { outline: 3px solid #916b21; outline-offset: 2px; }
-
-#boardLoginChoice {
-  visibility: visible;
-  width: min(22rem, calc(100vw - 2rem));
-  box-sizing: border-box;
-  padding: 1.5rem;
-  border: 1px solid #b68e3b;
-  border-radius: 14px;
-  background: white;
-  color: #071426;
-}
-#boardLoginChoice:not([open]) { display: none; }
-#boardLoginChoice::backdrop { background: #071426; }
-#boardLoginChoice form { display: grid; gap: .75rem; }
-#boardLoginChoice h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
-#boardLoginChoice button {
-  min-height: 46px; padding: .5rem; border: 1px solid #071426;
-  border-radius: 8px; background: white; color: #071426; font: inherit;
-}
-#boardLoginChoice button[value="passkey"] { background: #071426; color: white; }
 </style>
 <link rel="preload" as="image" href="./official-logo-board-fast.webp" type="image/webp" fetchpriority="high">
 <meta charset="utf-8">
@@ -56,7 +36,7 @@
 <link rel="stylesheet" href="./board-live-score.css?v=20261108-input-polish1">
 <script src="./board-passkey.js?v=20261205-device-compat"></script>
 <script src="./operator-passkey.js?v=20260930-existing-passkey1"></script>
-<script src="./board-access.js?v=20261205-login-choice"></script>
+<script src="./board-access.js?v=20261205-direct-entry"></script>
 <style id="compact-site-header-style">
 :root{--compact-header-height:82px}
 body{padding-top:var(--compact-header-height) !important}
@@ -1119,13 +1099,6 @@ body:after{display:none!important;content:none!important}
 </style>
 </head>
 <body id="page-top">
-<dialog id="boardLoginChoice" aria-labelledby="boardLoginTitle">
-  <form method="dialog">
-    <h2 id="boardLoginTitle">チーム専用ページにログイン</h2>
-    <button type="submit" value="passkey">パスキーでログイン</button>
-    <button type="submit" value="password">パスワードでログイン</button>
-  </form>
-</dialog>
 <header class="site-header">
   <nav class="site-nav" aria-label="メインナビゲーション">
     <a class="site-brand" href="./official-logo-crisp-final.png" data-home-logo aria-label="ホームへ戻る">
