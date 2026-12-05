@@ -14,6 +14,12 @@
   function supported() {
     return Boolean(window.isSecureContext && window.PublicKeyCredential && navigator.credentials);
   }
+  async function requireDeviceAuthenticator() {
+    const available = window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
+    if (available && !(await available.call(window.PublicKeyCredential))) {
+      throw new Error("この端末で生体認証を利用できません。パスワードでログインしてください。");
+    }
+  }
   function decode(value) {
     const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
     const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
@@ -46,16 +52,17 @@
       hints: ["client-device"],
       challenge: decode(options.challenge),
       user: { ...options.user, id: decode(options.user.id) },
-      excludeCredentials: (options.excludeCredentials || []).map(item => ({ ...item, id: decode(item.id) })),
+      excludeCredentials: (options.excludeCredentials || []).map(item => ({ ...item, transports: ["internal"], id: decode(item.id) })),
     };
   }
   function requestOptions(options) {
     const output = {
       ...options,
+      hints: ["client-device"],
       challenge: decode(options.challenge),
     };
     if (Array.isArray(options.allowCredentials) && options.allowCredentials.length) {
-      output.allowCredentials = options.allowCredentials.map(item => ({ ...item, id: decode(item.id) }));
+      output.allowCredentials = options.allowCredentials.map(item => ({ ...item, transports: ["internal"], id: decode(item.id) }));
     } else {
       delete output.allowCredentials;
     }
@@ -89,6 +96,7 @@
   }
   async function register(accessValue, label = "") {
     if (!supported()) throw new Error("この端末は生体認証に対応していません。");
+    await requireDeviceAuthenticator();
     const start = await request({ action: "registration-options" }, accessValue);
     let credential;
     try {
@@ -136,6 +144,7 @@
   }
   async function authenticateWithOptions({ discovery = false, accessValue = "" } = {}) {
     if (!supported()) throw new Error("この端末は生体認証に対応していません。");
+    await requireDeviceAuthenticator();
     const credentialID = discovery ? "" : savedCredentialID();
     let start;
     try {
