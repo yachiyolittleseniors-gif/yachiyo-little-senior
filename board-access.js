@@ -107,15 +107,8 @@ window.boardAccessReady=(async function requireBoardPassword(){
     try{sessionStorage.removeItem(passkeyJustVerifiedKey)}catch(e){}
   }
 
-  async function chooseLoginMethod(){
-    if(document.readyState==='loading'){
-      await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
-    }
-    if(boardLoginExitStarted||boardDocumentSuspended)return '';
-    const dialog=document.getElementById('boardLoginChoice');
-    if(!dialog?.showModal)return 'password';
-    dialog.showModal();
-    return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue),{once:true}));
+  function hasSavedPasskey(){
+    try{return Boolean(localStorage.getItem('yachiyoBoardPasskeyCredentialID'))}catch(_){return false}
   }
   async function verify(value){
     const response=await fetch('/.netlify/functions/site-data?section=access-settings',{
@@ -243,7 +236,7 @@ window.boardAccessReady=(async function requireBoardPassword(){
   // Safari/Chrome do not always preserve the one-use intent marker when
   // opening the team page from a cached Home page or a dynamically inserted link.
   // Treat a visible, same-origin navigation from Home as an equally valid user
-  // gesture so the visitor can choose how to sign in.
+  // gesture for signing in with a saved credential.
   let cameFromHome=false;
   try{
     const ref=new URL(document.referrer||'',location.href);
@@ -254,18 +247,12 @@ window.boardAccessReady=(async function requireBoardPassword(){
   const deliberateHomeEntry=freshHomeEntry||(cameFromHome&&directForegroundEntry);
   if(!freshHomeEntry&&!directForegroundEntry)return returnToTeamHome();
 
-  if(deliberateHomeEntry){
-    if(window.YLSPasskeys?.supported()){
-      const method=await chooseLoginMethod();
-      if(boardLoginExitStarted||boardDocumentSuspended)return false;
-      if(!method)return returnToTeamHome();
-      if(method==='passkey'){
-        const passkeyResult=await verifyPasskey();
-        if(boardLoginExitStarted||boardDocumentSuspended)return false;
-        if(passkeyResult===true)return true;
-        if(passkeyResult==='cancelled')return returnToTeamHome();
-      }
-    }
+  // Only start a native prompt for the credential already bound to this browser.
+  if(deliberateHomeEntry&&window.YLSPasskeys?.supported()&&hasSavedPasskey()){
+    const passkeyResult=await verifyPasskey();
+    if(boardLoginExitStarted||boardDocumentSuspended)return false;
+    if(passkeyResult===true)return true;
+    if(passkeyResult==='cancelled')return returnToTeamHome();
   }
 
   // Unregistered or unsupported passkeys, expired registrations, transient
