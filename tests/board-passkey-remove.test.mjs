@@ -13,14 +13,16 @@ function storage() {
     removeItem(name) { values.delete(name); },
   };
 }
-function browser({ token = 'fresh-signed-token', status = 200, userAgent = 'iPhone', error = '削除を保存できませんでした。' } = {}) {
+function browser({ transports, token = 'fresh-signed-token', status = 200, userAgent = 'iPhone', error = '削除を保存できませんでした。' } = {}) {
   const local = storage(), session = storage(), calls = [];
   local.setItem(key, 'saved-credential');
   session.setItem('yachiyoBoardPasskeyNeedsReregister', '1');
   const bytes = new Uint8Array([1, 2, 3]).buffer;
   const sandbox = {
-    window: { isSecureContext: true, PublicKeyCredential: class {} },
-    navigator: { userAgent, credentials: { async get() {
+    window: { isSecureContext: true, PublicKeyCredential: class { static async isUserVerifyingPlatformAuthenticatorAvailable() { return false; } } },
+    navigator: { userAgent, credentials: { async get({ publicKey }) {
+      assert.deepEqual(Array.from(publicKey.hints), ["client-device"]);
+      assert.equal(JSON.stringify(publicKey.allowCredentials[0].transports), JSON.stringify(transports));
       return { id: 'saved-credential', rawId: bytes, type: 'public-key',
         authenticatorAttachment: 'platform', getClientExtensionResults() { return {}; },
         response: { authenticatorData: bytes, clientDataJSON: bytes, signature: bytes, userHandle: null } };
@@ -31,7 +33,7 @@ function browser({ token = 'fresh-signed-token', status = 200, userAgent = 'iPho
       const body = JSON.parse(options.body);
       calls.push({ body, headers: options.headers, credentials: options.credentials });
       if (body.action === 'authentication-options') return Response.json({
-        options: { challenge: 'AQID', allowCredentials: [{ id: 'AQID' }] }, ceremonyID: 'test-ceremony',
+        options: { challenge: 'AQID', allowCredentials: [{ id: 'AQID', transports }] }, ceremonyID: 'test-ceremony',
       });
       if (body.action === 'authentication-verify') return Response.json({ ok: true, credentialID: 'saved-credential', ...(token ? { token } : {}) });
       assert.equal(body.action, 'delete-credential');
@@ -41,6 +43,11 @@ function browser({ token = 'fresh-signed-token', status = 200, userAgent = 'iPho
   vm.runInContext(source, vm.createContext(sandbox));
   return { api: sandbox.window.YLSPasskeys, local, session, calls };
 }
+
+test('login accepts a saved passkey with its reported transports when the platform probe is negative', async () => {
+  const f = browser({ transports: ['internal', 'hybrid'] });
+  assert.equal((await f.api.authenticate()).token, 'fresh-signed-token');
+});
 
 test('passkey deletion sends the newly verified token and clears binding only after success', async () => {
   const f = browser();
