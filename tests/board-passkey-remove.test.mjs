@@ -78,7 +78,7 @@ for (const status of [403, 503]) {
 }
 
 const setupSource = readFileSync(new URL('../board-passkey-setup.js', import.meta.url), 'utf8');
-async function setupBrowser() {
+async function setupBrowser({ needsConfirmation = false, boundID, rebindID } = {}) {
   const elements = new Map(), local = storage(), session = storage();
   function element() {
     const classes = new Set();
@@ -89,13 +89,18 @@ async function setupBrowser() {
     };
   }
   for (const id of ['Panel', 'Summary', 'Chevron', 'Button', 'Title', 'Text']) elements.set('passkeySetup' + id, element());
+  if (boundID) local.setItem(key, boundID);
   local.setItem('yachiyoBoardPasskeyRegistered', '1');
   session.setItem('yachiyoAttendancePass', 'valid-session');
   let registrations = 0, removals = 0;
   const sandbox = {
-    window: { boardAccessReady: Promise.resolve(true), YLSPasskeys: {
+    window: { boardPasskeyNeedsConfirmation: needsConfirmation, boardAccessReady: Promise.resolve(true), YLSPasskeys: {
       supported: () => true,
-      async bindExisting() { throw Object.assign(new Error('No credential'), { name: 'NotAllowedError' }); },
+      async bindExisting(token) {
+        assert.equal(token, 'valid-session');
+        if (!rebindID) throw Object.assign(new Error('No credential'), { name: 'NotAllowedError' });
+        local.setItem(key, rebindID);
+      },
       async register(token) { assert.equal(token, 'valid-session'); registrations++; local.setItem(key, 'new-device-key'); },
       async remove() { removals++; },
     } },
@@ -124,4 +129,15 @@ test('missing Android passkey can leave reconfirmation and explicitly register a
   assert.equal(f.local.getItem('yachiyoBoardPasskeyRegistered'), '1');
   assert.equal(recovery.hidden, true);
   assert.equal(f.elements.get('passkeySetupTitle').textContent, '生体認証を登録済み');
+});
+
+test('password-authenticated recovery can rebind an existing credential without registering or deleting', async () => {
+  const f = await setupBrowser({ needsConfirmation: true, boundID: 'old-id', rebindID: 'working-id' });
+  const button = f.elements.get('passkeySetupButton');
+  assert.equal(button.textContent, 'この端末の生体認証を確認');
+  assert.equal(f.local.getItem(key), 'old-id');
+  await button.handlers.click();
+  assert.equal(f.local.getItem(key), 'working-id');
+  assert.equal(f.elements.get('passkeySetupTitle').textContent, '生体認証を登録済み');
+  assert.deepEqual(f.counts(), { registrations: 0, removals: 0 });
 });

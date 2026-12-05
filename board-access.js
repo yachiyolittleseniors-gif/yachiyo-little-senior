@@ -151,16 +151,11 @@ window.boardAccessReady=(async function requireBoardPassword(){
         if(e?.status===404){
           try{localStorage.removeItem(passkeyKey)}catch(_){}
         }
-        // Android/Chrome uses NotAllowedError both for a canceled OS sheet
-        // and for a missing credential. It cannot prove the registered passkey
-        // was deleted: do not clear the device's registered state on cancellation.
-        // Avoid repeat dialogs in this entry, but a new Home lock tap may retry.
-        if(e?.name==='NotAllowedError'){
-          return false;
-        }
-        const cancelled=e?.name==='AbortError'||
+        // Offer manual rebinding in the existing settings panel after password login.
+        window.boardPasskeyNeedsConfirmation=e?.code==='PASSKEY_BINDING_STALE'||
+          e?.name==='NotAllowedError'||e?.name==='AbortError'||
           /キャンセル|cancelled|canceled|aborted/i.test(String(e?.message||''));
-        return cancelled?'cancelled':false;
+        return false;
       }
     })();
     try{
@@ -252,7 +247,6 @@ window.boardAccessReady=(async function requireBoardPassword(){
     const passkeyResult=await verifyPasskey();
     if(boardLoginExitStarted||boardDocumentSuspended)return false;
     if(passkeyResult===true)return true;
-    if(passkeyResult==='cancelled')return returnToTeamHome();
   }
 
   // Unregistered or unsupported passkeys, expired registrations, transient

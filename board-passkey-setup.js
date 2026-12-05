@@ -10,6 +10,7 @@
   if(!panel||!summary||!button)return;
   panel.hidden=false;
   let registered=false;
+  let needsConfirmation=window.boardPasskeyNeedsConfirmation===true;
   const credentialKey='yachiyoBoardPasskeyCredentialID';
   function hasCredentialBinding(){
     try{return Boolean(localStorage.getItem(credentialKey))}catch(e){return false}
@@ -44,6 +45,7 @@
       sessionStorage.setItem('yachiyoBoardPasskeyNeedsReregister','1');
     }catch(e){}
     registered=false;
+    needsConfirmation=false;
     showRegistrationState();
     text.textContent='「この端末に登録」を押して、新しいパスキーを保存してください。';
   });
@@ -64,17 +66,19 @@
     setCollapsed(false);
   }
   try{registered=localStorage.getItem('yachiyoBoardPasskeyRegistered')==='1'}catch(e){}
-  if(registered&&hasCredentialBinding())showRegisteredState();
-  else if(registered)showBindingState();
+  if(needsConfirmation||(registered&&!hasCredentialBinding()))showBindingState();
+  else if(registered)showRegisteredState();
   summary.addEventListener('click',()=>setCollapsed(!panel.classList.contains('is-collapsed')));
   button.addEventListener('click',async()=>{
-    if(registered&&!hasCredentialBinding()){
+    if(needsConfirmation||(registered&&!hasCredentialBinding())){
       button.disabled=true;
       recoverButton.disabled=true;
       button.textContent='端末で認証してください';
       try{
         const accessValue=sessionStorage.getItem('yachiyoAttendancePass')||localStorage.getItem('yachiyoAttendanceReloadPass')||'';
         await window.YLSPasskeys.bindExisting(accessValue);
+        registered=true;
+        needsConfirmation=false;
         try{localStorage.setItem('yachiyoBoardPasskeyRegistered','1')}catch(e){}
         showRegisteredState();
       }catch(error){

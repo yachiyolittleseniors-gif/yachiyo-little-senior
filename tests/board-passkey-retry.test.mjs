@@ -77,7 +77,7 @@ async function visit({ session, local, nonce = '', destination = 'https://team.e
   };
   vm.runInContext(source, vm.createContext(sandbox));
   const allowed = await sandbox.window.boardAccessReady;
-  return { allowed, passkeyCalls, passwordCalls, redirects, verifiedPasswords, visibility: sandbox.document.documentElement.style.visibility };
+  return { allowed, needsConfirmation: sandbox.window.boardPasskeyNeedsConfirmation, passkeyCalls, passwordCalls, redirects, verifiedPasswords, visibility: sandbox.document.documentElement.style.visibility };
 }
 
 test('a registration flag alone never triggers credential discovery from Home', async () => {
@@ -135,6 +135,7 @@ test('canceling a team passkey does not suppress it on the next Home lock tap', 
     authenticate: async () => { throw cancel; },
   });
   assert.equal(first.allowed, false);
+  assert.equal(first.needsConfirmation, true);
   assert.equal(first.passkeyCalls, 1);
   assert.equal(first.passwordCalls, 1, 'same canceled navigation can still offer a password');
   assert.deepEqual(first.redirects, ['./']);
