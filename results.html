@@ -967,7 +967,7 @@ body.admin-mode .game-admin-actions{display:flex!important}
 </section>
 <main class="wrap">
 <div class="toolbar">
-<div>登録した試合結果を新しい順に表示します。</div>
+<div>大会は新しい順に、大会内の試合は初日から試合順に表示します。</div>
 <div class="admin-only results-admin-toolbar" data-nosnippet>
 <button class="admin-btn" data-nosnippet="" data-csp-onclick="toggleSquadSettings()" type="button">出場チーム設定</button>
 <button class="admin-btn" data-nosnippet="" data-csp-onclick="togglePanel()" type="button">＋ 試合結果を入力</button>
@@ -1379,9 +1379,9 @@ function renderResults(){
       return number;
     }
     group.games.sort((a,b)=>{
-      const dateCompare=String(b.date||b.year||'').localeCompare(String(a.date||a.year||''));
+      const dateCompare=String(a.date||a.year||'').localeCompare(String(b.date||b.year||''));
       if(dateCompare)return dateCompare;
-      const roundCompare=roundOrder(b)-roundOrder(a);
+      const roundCompare=roundOrder(a)-roundOrder(b);
       if(roundCompare)return roundCompare;
       return squadOrder(a)-squadOrder(b);
     });
