@@ -2779,6 +2779,10 @@ body.photo-admin-on .news-actions{display:flex}
 .news-modal-card h3{margin:0 0 18px}
 .news-modal-card label{display:block;font-size:13px;font-weight:700;margin:12px 0}
 .news-modal-card input,.news-modal-card textarea,.news-modal-card select{box-sizing:border-box;width:100%;margin-top:6px;border:1px solid #ccd1d8;border-radius:10px;padding:11px;font:inherit}
+@media (any-pointer: coarse){
+  /* iPhoneで入力欄にフォーカスしたときの自動拡大を防ぐ */
+  #newsModal input, #newsModal select, #newsModal textarea{font-size:16px}
+}
 .news-close{position:absolute;right:14px;top:10px;border:0;background:none;font-size:28px}
 .news-save{width:100%;border:0;border-radius:12px;background:#071426;color:#fff;padding:13px;font-weight:800}
 @media(max-width:600px){.home-news{padding-left:12px;padding-right:12px;margin:26px auto}.home-news h2{font-size:29px}.home-news-list{padding:2px 18px}.news-title{font-size:17px}}
