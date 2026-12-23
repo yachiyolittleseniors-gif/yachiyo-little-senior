@@ -42,10 +42,16 @@ html{background:#071426}
   contain:none!important;
   contain-intrinsic-size:none!important;
 }
+/* Keep the footer below the first screen while the tournament list loads. */
+.results:empty{
+  min-height:calc(100vh - var(--fixed-header-height));
+  min-height:calc(100svh - var(--fixed-header-height));
+  align-content:start;
+}
 .results:empty::before{
   content:"試合結果を読み込んでいます…";
   display:block;
-  width:100%;
+  box-sizing:border-box;
   padding:28px 16px;
   border:1px solid rgba(7,20,38,.08);
   border-radius:14px;
