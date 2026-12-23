@@ -6071,29 +6071,6 @@ body:not(.photo-admin-on) #heroAdminToggle.unified-admin-toggle:focus-visible{co
   body:not(.photo-admin-on) #heroPhotoAdmin > #heroAdminToggle{
     display:block!important;
   }
-  body.photo-admin-on #heroPhotoAdmin > #heroAdminToggle{
-    display:none!important;
-  }
-  body.photo-admin-on #heroPhotoAdmin.home-admin-expanded > #heroAdminToggle{
-    display:block!important;
-    width:auto!important;
-    min-width:0!important;
-    min-height:28px!important;
-    height:auto!important;
-    margin:8px 0 0!important;
-    padding:3px 2px!important;
-    position:static!important;
-    border:0!important;
-    border-radius:0!important;
-    background:transparent!important;
-    box-shadow:none!important;
-    color:rgba(226,189,103,.96)!important;
-    -webkit-text-fill-color:rgba(226,189,103,.96)!important;
-    font-size:10.5px!important;
-    font-weight:800!important;
-    text-align:right!important;
-  }
-
   #homeAdminPanelBody{
     display:none;
     width:min(330px,calc(100vw - 24px));
@@ -6277,10 +6254,10 @@ body:not(.photo-admin-on) #heroAdminToggle.unified-admin-toggle:focus-visible{co
     transform:translateX(-50%)!important;
     z-index:40000!important;
     display:flex!important;
-    flex-direction:column!important;
+    flex-flow:row nowrap!important;
     align-items:center!important;
     justify-content:flex-end!important;
-    gap:0!important;
+    gap:8px!important;
     width:auto!important;
     max-width:none!important;
     margin:0!important;
@@ -6296,8 +6273,8 @@ body:not(.photo-admin-on) #heroAdminToggle.unified-admin-toggle:focus-visible{co
     width:88px!important;
     min-width:88px!important;
     max-width:88px!important;
-    height:38px!important;
-    min-height:38px!important;
+    height:44px!important;
+    min-height:44px!important;
     margin:0 auto!important;
     padding:6px 12px!important;
     border:1px solid rgba(226,189,103,.86)!important;
@@ -6312,6 +6289,7 @@ body:not(.photo-admin-on) #heroAdminToggle.unified-admin-toggle:focus-visible{co
   }
 
   body.photo-admin-on #heroPhotoAdmin.home-admin-expanded{
+    flex-direction:column!important;
     width:min(360px,calc(100dvw - 24px))!important;
     max-width:min(360px,calc(100dvw - 24px))!important;
   }
@@ -6408,29 +6386,23 @@ body:not(.photo-admin-on) #heroAdminToggle.unified-admin-toggle:focus-visible{co
   }
 
   body.photo-admin-on #heroPhotoAdmin > #heroAdminToggle{
-    display:none!important;
-  }
-  body.photo-admin-on #heroPhotoAdmin.home-admin-expanded > #heroAdminToggle{
-    display:block!important;
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
     position:static!important;
     inset:auto!important;
-    align-self:center!important;
     width:auto!important;
-    min-width:0!important;
-    max-width:none!important;
-    height:auto!important;
-    min-height:28px!important;
-    margin:7px auto 0!important;
-    padding:3px 8px!important;
-    border:0!important;
-    border-radius:0!important;
-    background:transparent!important;
-    box-shadow:none!important;
-    color:rgba(226,189,103,.82)!important;
-    -webkit-text-fill-color:rgba(226,189,103,.82)!important;
-    font-size:10.5px!important;
+    min-width:88px!important;
+    height:44px!important;
+    margin:0!important;
+    padding:6px 12px!important;
+    border:1px solid #e2bd67!important;
+    border-radius:999px!important;
+    background:#071426!important;
+    color:#fff!important;
+    -webkit-text-fill-color:#fff!important;
+    font-size:12px!important;
     line-height:1.2!important;
-    text-align:center!important;
   }
 
   #heroPhotoInput{display:none!important}
