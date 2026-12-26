@@ -10,6 +10,7 @@
 #monthlyDutyImageImport>button{width:100%;min-height:44px;margin:6px 0}
 #temporaryDutyPhotos[hidden]{display:none!important}
 #temporaryDutyPhotos h3{margin:16px 0 8px}
+#temporaryDutyPhotos .duty-photo-notice{min-height:0;margin:0 0 12px;color:#b42318;font-size:14px;font-weight:700;line-height:1.6}
 #temporaryDutyPhotoList .duty-roster-image{box-sizing:border-box;max-width:100%;height:auto}
 .duty-digital-roster.has-three-grades .duty-table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .duty-digital-roster.has-three-grades table{min-width:600px}
