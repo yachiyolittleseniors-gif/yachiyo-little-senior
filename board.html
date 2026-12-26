@@ -1728,8 +1728,11 @@ main.wrap{padding-bottom:38px!important}
     </details>
 
     <div class="duty-change-admin duty-admin-section-card">
-      <div class="duty-admin-section-label"><small>HISTORY</small><b>当番変更履歴</b></div>
-      <div class="duty-change-heading"><b class="duty-history-hidden-title">当番変更履歴</b><button id="toggleDutyAdminHistory" type="button" aria-expanded="false">表示 ▼</button></div>
+      <div class="duty-history-heading">
+        <small aria-hidden="true">HISTORY</small>
+        <h3>当番変更履歴</h3>
+        <button id="toggleDutyAdminHistory" type="button" aria-controls="dutyChangeAdminList" aria-expanded="false">表示 ▼</button>
+      </div>
       <div id="dutyChangeAdminList" class="duty-change-admin-list" hidden></div>
     </div>
     </div>
@@ -2075,19 +2078,18 @@ main.wrap{padding-bottom:38px!important}
   content:"MANUAL";display:block;margin-bottom:4px;color:#aeb7c4;font-size:9px;
   font-weight:900;letter-spacing:.18em
 }
-.duty-history-hidden-title{display:none!important}
-#dutyRosterAdminFields .duty-change-heading{
-  display:flex!important;
-  align-items:center!important;
-  justify-content:flex-end!important;
-  min-height:0!important;
-  margin:0 0 12px!important;
-  padding:0!important;
-  color:#fff!important;
-  -webkit-text-fill-color:#fff!important;
+#dutyRosterAdminFields .duty-history-heading{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px
 }
-#dutyRosterAdminFields .duty-change-heading,
-#dutyRosterAdminFields .duty-change-heading *,
+.duty-history-heading small{
+  grid-column:1/-1;color:#aeb7c4;font-size:9px;font-weight:900;letter-spacing:.18em
+}
+#dutyRosterAdminFields .duty-history-heading h3{
+  margin:0;color:#e2bd67;font-size:15px;line-height:1.3
+}
+#densukeAdminPanel #toggleDutyAdminHistory{
+  box-sizing:border-box;margin:0;min-width:6.25em;min-height:44px;padding:6px 10px;border-radius:999px;white-space:nowrap
+}
 #dutyRosterAdminFields #dutyChangeAdminList,
 #dutyRosterAdminFields #dutyChangeAdminList .duty-change-admin-item,
 #dutyRosterAdminFields #dutyChangeAdminList .duty-change-admin-item span,
@@ -2100,9 +2102,6 @@ main.wrap{padding-bottom:38px!important}
 #dutyRosterAdminFields #dutyChangeAdminList .duty-change-updated{
   color:rgba(255,255,255,.78)!important;
   -webkit-text-fill-color:rgba(255,255,255,.78)!important;
-}
-#dutyRosterAdminFields .duty-change-heading button{
-  margin-left:auto!important;min-height:36px!important;padding:7px 12px!important;border-radius:999px!important
 }
 @media(max-width:520px){
   .duty-admin-brand{grid-template-columns:56px 1fr 24px;gap:12px;padding:14px}
