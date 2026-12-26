@@ -458,11 +458,12 @@
     const pending=reviewedImages||[];
     try{
       if(!reviewedImages){
+        if(!replacementFamilies)loadRequests();
         for(const [index,file] of files.entries()){
           saveBtn.textContent='画像を読み取り中…';
           const data=await readAsDataUrl(file);
           const tables=await window.readDutyImage(data,{
-            families:replacementFamilies,filename:file.name,
+            families:()=>replacementFamilies,filename:file.name,
             actionLabel:index===files.length-1?'この内容で登録':'次の画像へ',
             onStage:label=>{saveBtn.textContent=label;}
           });

@@ -90,3 +90,18 @@ test('a split-shift date adds its grades without affecting other dates in the sa
   assert.deepEqual(policy.gradesForDate([regular,shifts],'2027-01-04').sort(),[1,2,3]);
   assert.deepEqual(policy.gradesForDate([regular,shifts],'2027-01-03'),[3,2]);
 });
+
+test('name review keeps ambiguous OCR out of the saved name until explicitly selected',()=>{
+  const reader=readFileSync(new URL('../duty-image-reader.js',import.meta.url),'utf8');
+  const helpers=reader.slice(reader.indexOf('  const vacant='),reader.indexOf('  function cellSample('));
+  const context={};vm.runInNewContext(helpers,context);
+  const resolve=context.resolveReadName,names=['青木明','青木亮','木村','髙嶋'];
+  assert.equal(resolve('青木朋',null,names,92),'');
+  assert.equal(resolve('青木朋',{text:'青木明',confidence:99},names,92),'');
+  assert.equal(resolve('青木明',{text:'青木亮',confidence:95},names,95),'');
+  assert.equal(resolve('青木明',{text:'青木明',confidence:95},names,95),'青木明');
+  assert.equal(resolve('高嶋',null,names,90),'髙嶋');
+  assert.equal(resolve('木材',{text:'木村',confidence:89},names,20),'木村');
+  assert.equal(resolve('木材',{text:'木村',confidence:30},names,20),'');
+  assert.equal(resolve('木村',null,[],100),'');
+});

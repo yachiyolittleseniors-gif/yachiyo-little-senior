@@ -78,19 +78,23 @@
     // Include weekday for distinguishing data rows from an uncoloured header.
     const cellWidth=210,cellHeight=64,sheet=document.createElement('canvas');
     sheet.width=columns.length*cellWidth;sheet.height=bands.length*cellHeight;
-    const out=sheet.getContext('2d');out.fillStyle='#fff';out.fillRect(0,0,sheet.width,sheet.height);
+    const out=sheet.getContext('2d');out.imageSmoothingQuality='high';out.fillStyle='#fff';out.fillRect(0,0,sheet.width,sheet.height);
     bands.forEach(([y,b],r)=>columns.forEach(([x,a],c)=>{
       const sw=a-x+1,sh=b-y+1,k=Math.min((cellWidth-14)/sw,(cellHeight-8)/sh);
       out.drawImage(image,x/scale,y/scale,sw/scale,sh/scale,c*cellWidth+(cellWidth-sw*k)/2,r*cellHeight+(cellHeight-sh*k)/2,sw*k,sh*k);
     }));
-    return {sheet,cellWidth,cellHeight,rows:bands.length,cols:columns.length,header:!!header};
+    return {samples:new Map(),sheet,cellWidth,cellHeight,rows:bands.length,cols:columns.length,header:!!header,image,scale,bands,columns};
   }
   function decodeGrid(grid,blocks){
     const cells=Array.from({length:grid.rows},()=>Array(grid.cols).fill(''));
+    grid.confidence=cells.map(row=>row.map(()=>100));
     for(const block of blocks||[])for(const para of block.paragraphs||[])for(const line of para.lines||[])for(const word of line.words||[]){
       const box=word.bbox;
       const r=Math.floor((box.y0+box.y1)/(2*grid.cellHeight)),c=Math.floor((box.x0+box.x1)/(2*grid.cellWidth));
-      if(cells[r]&&c>=0&&c<grid.cols)cells[r][c]+=word.text;
+      if(cells[r]&&c>=0&&c<grid.cols){
+        cells[r][c]+=word.text;
+        if(Number.isFinite(word.confidence))grid.confidence[r][c]=Math.min(grid.confidence[r][c],word.confidence);
+      }
     }
     return cells;
   }
@@ -107,7 +111,97 @@
   const gradesOf=count=>count===1?[1]:count===3?[1,2,3]:[1,2];
   const vacant=value=>!value||/^[-ー―‐–—－]+$/.test(value.trim());
 
+  function nameKey(value){
+    return String(value||'').normalize('NFKC').replace(/[()\s]/g,'');
+  }
+  function spellingKey(value){
+    return nameKey(value).replace(/[齋齊斎]/g,'斉').replace(/髙/g,'高').replace(/﨑/g,'崎').replace(/濱/g,'浜');
+  }
+  function knownName(raw,names){
+    if(vacant(raw))return '';
+    const exact=names.filter(name=>nameKey(name)===nameKey(raw));
+    if(exact.length)return exact.length===1?exact[0]:'';
+    const variants=names.filter(name=>spellingKey(name)===spellingKey(raw));
+    return variants.length===1?variants[0]:'';
+  }
+  function sharedPrefix(raw,names){
+    const prefix=spellingKey(raw).slice(0,2);
+    return prefix.length===2&&names.filter(n=>spellingKey(n).startsWith(prefix)).length>1;
+  }
+  function resolveReadName(raw,retry,known,confidence){
+    const first=knownName(raw,known),again=retry?.text||'',second=knownName(again,known);
+    if(first&&first===second)return first;
+    if(sharedPrefix(raw,known)||sharedPrefix(again,known))return '';
+    if(first&&!second&&confidence>=60)return first;
+    const sharesCharacter=Array.from(spellingKey(raw)).some(c=>spellingKey(second).includes(c));
+    if(!first&&second&&sharesCharacter&&retry.confidence>=80)return second;
+    return '';
+  }
+  function suggestionScore(raw,name){
+    const a=spellingKey(raw),b=spellingKey(name);
+    if(!a||!b)return 0;
+    let prefix=0;
+    while(prefix<a.length&&prefix<b.length&&a[prefix]===b[prefix])prefix++;
+    return prefix*4+Array.from(new Set(a)).filter(c=>b.includes(c)).length;
+  }
+  function cellSample(grid,r,c){
+    const [left,right]=grid.columns[c],[top,bottom]=grid.bands[r];
+    const inset=Math.min(2,(bottom-top)*.08),w=right-left+1-2*inset,h=bottom-top+1-2*inset;
+    const canvas=document.createElement('canvas');
+    canvas.width=240;canvas.height=Math.max(8,Math.min(200,Math.round(240*h/w)));
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(grid.image,(left+inset)/grid.scale,(top+inset)/grid.scale,w/grid.scale,h/grid.scale,0,0,canvas.width,canvas.height);
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    let x0=canvas.width,y0=canvas.height,x1=-1,y1=-1,count=0;
+    for(let y=2;y<canvas.height-2;y++)for(let x=2;x<canvas.width-2;x++){
+      const i=4*(y*canvas.width+x);
+      if((pixels[i]*.299+pixels[i+1]*.587+pixels[i+2]*.114)>150)continue;
+      count++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    }
+    if(count<6||x1-x0<2)return null;
+    const cw=x1-x0+1,ch=y1-y0+1,ratio=Math.min(48/ch,280/cw);
+    const clip=document.createElement('canvas');clip.width=Math.ceil(cw*ratio)+16;clip.height=Math.ceil(ch*ratio)+16;
+    const out=clip.getContext('2d');out.fillStyle='#fff';out.fillRect(0,0,clip.width,clip.height);
+    out.drawImage(canvas,x0,y0,cw,ch,8,8,cw*ratio,ch*ratio);
+    return clip;
+  }
+
+  function getSample(grid,r,c){
+    const key=r+','+c;
+    if(!grid.samples.has(key))grid.samples.set(key,cellSample(grid,r,c));
+    return grid.samples.get(key);
+  }
+  // A second, batched pass uses only the printed characters at a larger
+  // scale. Keep alternatives separate until the reviewer chooses the grades.
+  async function rereadNames(worker,grid,cells,names,isReading){
+    const wanted=[];
+    if(!names.length)return new Map();
+    for(let r=grid.header?1:0;r<cells.length;r++)for(let c=2;c<grid.cols;c++){
+      if(knownName(cells[r][c],names)&&grid.confidence[r][c]>=60&&!sharedPrefix(cells[r][c],names))continue;
+      const clip=getSample(grid,r,c);
+      if(clip)wanted.push({r,c,clip});
+    }
+    const result=new Map();
+    for(let offset=0;offset<wanted.length&&isReading();offset+=24){
+      const group=wanted.slice(offset,offset+24),width=320,height=76;
+      const sheet=document.createElement('canvas');sheet.width=width;sheet.height=group.length*height;
+      const ctx=sheet.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,sheet.width,sheet.height);
+      group.forEach(({clip},i)=>ctx.drawImage(clip,(width-clip.width)/2,i*height+(height-clip.height)/2));
+      await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+      if(!isReading())break;
+      const {data}=await worker.recognize(sheet,{},{blocks:true,text:true});
+      const pass={rows:group.length,cols:1,cellWidth:width,cellHeight:height};
+      const words=decodeGrid(pass,data.blocks);
+      group.forEach(({r,c},i)=>{
+        if(words[i][0])result.set(r+','+c,{text:words[i][0],confidence:pass.confidence[i][0]});
+      });
+    }
+    return result;
+  }
+
   window.readDutyImage=function(source,{families=[],onStage=()=>{},actionLabel='この内容で登録',filename='当番表'}={}){
+    const getFamilies=()=>((typeof families==='function'?families():families)||[]);
     const host=document.getElementById('dutyImageReview');
     host.hidden=false;host.replaceChildren();
     function element(tag,text,parent=host){
@@ -157,12 +251,12 @@
         gradeSelect.add(new Option(g.map(n=>n+'年').join(' → '),g.join(',')));
       }
       gradeSelect.value=active.join(',');
-      const catalog=new Map(),familyOptions=new Map();
+      const familyOptions=new Map();
+      const currentFamilies=getFamilies();
+      if(!currentFamilies.length)status.textContent+=' 名簿を取得できなかったため、担当者は原本を見て手入力してください。';
       for(const g of [1,2,3]){
-        const list=element('datalist');list.id='duty-review-families-'+g;catalog.set(g,list.id);
-        const names=(families||[]).filter(p=>Number(p.grade)===g).map(p=>p.name);
-        familyOptions.set(g,names);
-        for(const name of names)list.append(new Option(name,name));
+        const names=(currentFamilies||[]).filter(p=>Number(p.grade)===g&&p.name).map(p=>p.name);
+        familyOptions.set(g,Array.from(new Set(names)));
       }
       const rowsHost=element('div');rowsHost.className='duty-read-rows';
       const rows=[];
@@ -171,50 +265,86 @@
           ?['午前','午後'].flatMap((title,shift)=>active.map(grade=>({grade,shift,title})))
           :active.flatMap(grade=>['①','②'].map((title,shift)=>({grade,shift,title})));
       }
+      const checkCount=element('p');checkCount.setAttribute('role','status');
+      function refreshCount(){
+        const remaining=rows.flatMap(row=>row.fields).filter(f=>!f.picker.value||(f.picker.value==='manual'&&!f.input.value.trim())).length;
+        checkCount.hidden=!remaining;
+        checkCount.textContent=remaining?'要確認 '+remaining+'枠。原本を見て担当者を選んでください。':'';
+      }
       function paint(row){
-        const previous=Array.from(row.names.querySelectorAll('input'),input=>input.value);
-        row.names.replaceChildren();
+        const earlier=row.fields;
+        row.fields=[];row.names.replaceChildren();
         slots().forEach(({grade,title},i)=>{
-          const label=element('label',layout.value==='shifts'?title+'・'+grade+'年':grade+'年 '+title,row.names);
-          const input=element('input','',label);input.type='text';input.maxLength=60;
-          input.setAttribute('list',catalog.get(grade));input.placeholder='担当なし';input.value=previous[i]||'';
-          const known=familyOptions.get(grade);
-          if(!known.length)return;
-          const picker=element('select','',label);
-          picker.setAttribute('aria-label',grade+'年の名簿から訂正');
-          picker.add(new Option('名簿から訂正',''));
-          for(const name of known)picker.add(new Option(name,name));
-          function mark(){
-            const key=v=>v.normalize('NFKC').replace(/[()\s]/g,'');
-            picker.hidden=vacant(input.value)||known.some(n=>key(n)===key(input.value));
-            label.classList.toggle('needs-review',!picker.hidden);
+          const group=element('div','',row.names),label=element('label','',group);
+          const caption=layout.value==='shifts'?title+'・'+grade+'年':grade+'年 '+title;
+          element('span',caption,label);
+          const picker=element('select','',label);picker.className='duty-read-control';
+          picker.setAttribute('aria-label',caption+'の担当者');
+          const known=familyOptions.get(grade),raw=row.values[i]||'';
+          const retry=result?.retryNames?.get(row.sourceIndex+','+(i+2)),again=retry?.text||'';
+          const score=name=>Math.max(suggestionScore(raw,name),suggestionScore(again,name));
+          const ranked=known.slice().sort((a,b)=>score(b)-score(a));
+          picker.add(new Option('要確認',''));picker.add(new Option('担当なし','none'));
+          const candidates=element('optgroup','',picker);candidates.label='読み取りに近い名前';
+          const others=element('optgroup','',picker);others.label=grade+'年の名簿';
+          for(const name of ranked){
+            const dest=score(name)>=4?candidates:others;
+            dest.append(new Option(name,'name:'+name));
           }
-          picker.onchange=()=>{if(picker.value){input.value=picker.value;picker.value='';mark();}};
-          input.oninput=mark;mark();
+          picker.add(new Option('手入力…','manual'));
+          const input=element('input','',group);input.type='text';input.maxLength=60;
+          input.setAttribute('aria-label',caption+'の名前を手入力');input.placeholder='原本の名前';input.className='duty-read-control';
+          const sample=row.samples[i];
+          const original=element('div','',group);original.className='duty-read-original';
+          if(sample){element('small','原本',original);sample.setAttribute('aria-label',caption+'の原本');original.append(sample);}
+          const confidence=grid?.confidence?.[row.sourceIndex]?.[i+2]??100;
+          const matched=resolveReadName(raw,retry,known,confidence);
+          const prior=earlier[i];
+          // Keep deliberate corrections when the form is repainted. Recheck a
+          // selected family against its new grade if the column mapping changed.
+          let initial=matched?'name:'+matched:'';
+          if(!matched&&vacant(raw)&&!row.missingColumns&&!sample)initial='none';
+          if(prior?.edited){
+            const choice=prior.picker.value;
+            if(choice==='none'||choice==='manual'&&prior.grade===grade||choice.startsWith('name:')&&known.includes(choice.slice(5)))initial=choice;
+          }
+          picker.value=initial;
+          if(initial==='manual'&&prior)input.value=prior.input.value;
+          const field={picker,input,grade,edited:!!prior?.edited&&initial===prior.picker.value};
+          row.fields.push(field);
+          function sync(){
+            input.hidden=picker.value!=='manual';
+            original.hidden=!sample||!!matched&&picker.value!=='manual';
+            group.classList.toggle('needs-review',!picker.value);
+          }
+          picker.onchange=()=>{field.edited=true;sync();refreshCount();if(picker.value==='manual')input.focus();};
+          input.oninput=()=>{field.edited=true;refreshCount();};
+          sync();
         });
         row.yellowLabel.hidden=layout.value==='shifts';
       }
       function update(){
         active=gradeSelect.value.split(',').map(Number);
         summary.textContent=(layout.value==='shifts'?'午前・午後':'月間表')+' ／ '+active.map(g=>g+'年').join('・')+'（変更）';
-        rows.forEach(paint);
+        rows.forEach(paint);refreshCount();
       }
       gradeSelect.onchange=layout.onchange=update;update();
-      function addRow(date='',values=[]){
+      function addRow(date='',values=[],r=null,missingColumns=false){
         const card=element('fieldset','',rowsHost);element('legend','当番日',card);
         const dateInput=element('input','',card);dateInput.type='date';dateInput.value=date;dateInput.setAttribute('aria-label','当番日');
         const names=element('div','',card);names.className='duty-read-names';
         const yellowLabel=element('label','里山活動日',card),yellow=element('input','',yellowLabel);yellow.type='checkbox';
-        const row={card,dateInput,names,yellowLabel,yellow};rows.push(row);paint(row);
-        Array.from(names.querySelectorAll('input')).forEach((input,i)=>{input.value=vacant(values[i])?'':values[i].trim();input.oninput?.();});
-        button('この日を削除',()=>{rows.splice(rows.indexOf(row),1);card.remove();},card);
+        const samples=r===null||!grid?[]:grid.columns.slice(2).map((_,i)=>getSample(grid,r,i+2));
+        const row={card,dateInput,names,yellowLabel,yellow,values,fields:[],samples,sourceIndex:r,missingColumns};rows.push(row);paint(row);refreshCount();
+        button('この日を削除',()=>{rows.splice(rows.indexOf(row),1);card.remove();refreshCount();},card);
         return row;
       }
       for(const [i,cellsRow] of cells.entries()){
         const date=dateValue(cellsRow[0],headerYear?.[1],headerMonth?.[1]);
         const weekday=/^[（(]?[月火水木金土日][)）]?$/.test(cellsRow[1]?.trim());
         if((grid?.header&&i===0)||cellsRow===gradeHeaders||(!grid&&!date&&!weekday))continue;
-        addRow(date,cellsRow.length===2+active.length*2?cellsRow.slice(2):[]);
+        const aligned=cellsRow.length===2+active.length*2;
+        addRow(date,aligned?cellsRow.slice(2):[],i,!aligned);
       }
       if(!rows.length)addRow();
       button('＋ 日付を追加',()=>addRow());
@@ -234,7 +364,15 @@
               if(shifts){table.temporary=true;table.splitShifts=true;}
               groups.set(parts.key,table);
             }
-            const values=Array.from(row.names.querySelectorAll('input'),input=>input.value.trim());
+            const values=row.fields.map(({picker,input})=>{
+              if(!picker.value){picker.focus();throw new Error('要確認の枠で担当者か「担当なし」を選んでください。');}
+              if(picker.value==='none')return '';
+              if(picker.value==='manual'){
+                if(vacant(input.value.trim())){input.focus();throw new Error('原本の名前を入力してください。');}
+                return input.value.trim();
+              }
+              return picker.value.slice(5);
+            });
             if(values.every(vacant))throw new Error(iso+' の担当者を1名以上入力してください。');
             const names=active.flatMap(grade=>order.flatMap((slot,i)=>slot.grade===grade?[vacant(values[i])?'—':values[i]]:[]));
             table.rows.push([parts.day,'日月火水木金土'[new Date(iso+'T00:00:00Z').getUTCDay()],...names]);
@@ -287,12 +425,19 @@
             if(phase!=='reading')return;
             const rectangle={left:0,top:i*grid.cellHeight,width:grid.cellWidth,height:grid.cellHeight};
             const retry=await worker.recognize(grid.sheet,{rectangle},{text:true});
-            const date=dateValue(retry.data.text,year,month);
+            let date=dateValue(retry.data.text,year,month);
+            if(!date&&phase==='reading'){
+              const clip=getSample(grid,i,0);
+              if(clip)date=dateValue((await worker.recognize(clip,{},{text:true})).data.text,year,month);
+            }
             if(date)cells[i][0]=date;
           }
         }
+        if(phase!=='reading')return;
+        status.textContent='担当者を名簿と照合しています…';
+        partial.retryNames=await rereadNames(worker,grid,cells,Array.from(new Set(getFamilies().map(f=>f.name))),()=>phase==='reading');
       }
-      review(partial,'原本と照合し、違う欄だけ直してください。担当者が空欄の枠は「担当なし」で登録します。');
+      review(partial,'日付と担当者を確認してください。名前をタップすると変更できます。');
     })().catch(()=>review(partial,'画像を読み取れませんでした。日付と担当者を入力できます。'));
     return completion;
   };

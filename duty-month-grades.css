@@ -9,10 +9,45 @@
 #saveDutyRosterBtn[hidden],#dutyImageReview [hidden]{display:none!important}
 #dutyImageReview details{margin:12px 0}
 #dutyImageReview summary{cursor:pointer}
-#dutyImageReview fieldset{min-width:0;margin:12px 0;padding:10px;border:1px solid #a88a50;border-radius:8px}
-#dutyImageReview .duty-read-names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#dutyImageReview .duty-read-names label{min-width:0;margin:0}
-#dutyImageReview input[type=checkbox]{width:auto;min-height:0}
 
-#dutyImageReview .needs-review input{border:2px solid #c99737}
-#dutyImageReview .needs-review select{margin:4px 0 0}
+#densukeAdminPanel #dutyImageReview,
+#densukeAdminPanel #dutyImageReview fieldset,
+#densukeAdminPanel #dutyImageReview .duty-read-rows{
+  box-sizing:border-box;min-width:0;max-width:100%;width:100%;
+}
+#densukeAdminPanel #dutyImageReview fieldset{
+  margin:12px 0;padding:10px;border:1px solid #a88a50;border-radius:8px;
+}
+#dutyImageReview .duty-read-names{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px;margin-top:8px;
+}
+#dutyImageReview .duty-read-names>div,
+#densukeAdminPanel #dutyImageReview .duty-read-names label{display:block;min-width:0;margin:0}
+#dutyImageReview .duty-read-names label>span{display:block;margin-bottom:4px}
+#densukeAdminPanel #dutyImageReview :is(input[type=date],.duty-read-control,button){
+  display:block;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+  max-width:100%!important;inline-size:100%!important;min-inline-size:0!important;
+  height:44px;min-height:44px;margin:0!important;font-size:16px;
+}
+#densukeAdminPanel #dutyImageReview :is(input[type=date],.duty-read-control){
+  padding:6px 8px;border:1px solid #c79a3b;border-radius:7px;background:#fff;color:#142132;
+  -webkit-text-fill-color:#142132;
+}
+#densukeAdminPanel #dutyImageReview input[type=date]{
+  -webkit-appearance:none;appearance:none;text-align:center;
+}
+#dutyImageReview input[type=date]::-webkit-date-and-time-value{margin:0;text-align:center;min-width:0}
+#densukeAdminPanel #dutyImageReview button{margin:10px 0 0!important;height:auto}
+#densukeAdminPanel #dutyImageReview input[type=checkbox]{width:auto;min-height:0}
+#dutyImageReview .duty-read-original{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:4px}
+#dutyImageReview .duty-read-original canvas{display:block;max-width:100%;width:auto;height:32px;object-fit:contain}
+#densukeAdminPanel #dutyImageReview .needs-review select{border:2px solid #b97d12;background:#fff5d9}
+#densukeAdminPanel #dutyImageReview [hidden]{display:none!important}
+@media(max-width:520px){
+  #densukeAdminPanel:has(#dutyImageReview:not([hidden])),
+  #densukeAdminPanel #dutyRosterAdminFields:has(#dutyImageReview:not([hidden])){padding-inline:8px!important}
+  #densukeAdminPanel .duty-manual-register:has(#dutyImageReview:not([hidden])),
+  #densukeAdminPanel .duty-manual-upload:has(#dutyImageReview:not([hidden])){padding-inline:6px!important}
+  #densukeAdminPanel #dutyImageReview{padding-inline:6px}
+  #densukeAdminPanel #dutyImageReview fieldset{padding-inline:7px}
+}
