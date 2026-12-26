@@ -20,11 +20,11 @@
   const tableList=document.getElementById('dutyRosterTableList');
   const photoSection=document.getElementById('temporaryDutyPhotos');
   const photoList=document.getElementById('temporaryDutyPhotoList');
-  const photoInput=document.getElementById('temporaryDutyPhotoInput');
-  const photoButton=document.getElementById('postTemporaryDutyPhotos');
+  const photoInput=document.getElementById('dutyRosterImageInput');
+  const photoButton=document.getElementById('saveDutyRosterBtn');
   const adminList=document.getElementById('dutyRosterAdminList');
-  const fileInput=document.getElementById('dutyRosterImageInput');
-  const saveBtn=document.getElementById('saveDutyRosterBtn');
+  const monthlyInput=document.getElementById('monthlyDutyImageInput');
+  const monthlyButton=document.getElementById('readMonthlyDutyImageBtn');
   const panel=document.getElementById('densukeAdminPanel');
   const changeSection=document.getElementById('dutyChangeSection');
   const changeList=document.getElementById('dutyChangeList');
@@ -57,7 +57,7 @@
   }
 
 
-  if(!list||!tableList||!adminList||!fileInput||!saveBtn||!panel||!changeSection||!changeList||!changeAdminList)return;
+  if(!list||!tableList||!adminList||!monthlyInput||!monthlyButton||!panel||!changeSection||!changeList||!changeAdminList)return;
   if(!photoSection||!photoList||!photoInput||!photoButton)return;
 
   function cleanName(value){return window.DutyRosterData.cleanName(value)}
@@ -509,8 +509,8 @@
   let pendingPhotos=null;
   async function postTemporaryPhotos(){
     const files=Array.from(photoInput.files||[]);
-    if(!files.length||photoInput.disabled||fileInput.disabled)return;
-    photoInput.disabled=photoButton.disabled=fileInput.disabled=saveBtn.disabled=true;
+    if(!files.length||photoInput.disabled||monthlyInput.disabled)return;
+    photoInput.disabled=photoButton.disabled=monthlyInput.disabled=monthlyButton.disabled=true;
     photoButton.textContent='掲載中…';
     try{
       validateImageFiles(files);
@@ -531,29 +531,29 @@
       pendingPhotos=null;photoInput.value='';
     }catch(e){alert(e.message||'臨時当番表を掲載できませんでした。');}
     finally{
-      fileInput.disabled=saveBtn.disabled=photoInput.disabled=false;
+      monthlyInput.disabled=photoInput.disabled=false;
+      monthlyButton.disabled=!monthlyInput.files.length;
       photoButton.disabled=!photoInput.files.length;photoButton.textContent='画像を掲載する';
     }
   }
 
   let reviewedImages=null;
   async function addImages(){
-    const files=Array.from(fileInput.files||[]);
-    if(!files.length||fileInput.disabled||photoInput.disabled)return;
-    fileInput.disabled=saveBtn.disabled=photoInput.disabled=photoButton.disabled=true;
-    saveBtn.hidden=false;
+    const files=Array.from(monthlyInput.files||[]);
+    if(!files.length||monthlyInput.disabled||photoInput.disabled)return;
+    monthlyInput.disabled=monthlyButton.disabled=photoInput.disabled=photoButton.disabled=true;
     try{
       validateImageFiles(files);
       if(!reviewedImages){
         const pending=[];
         if(!replacementFamilies)loadRequests();
         for(const [index,file] of files.entries()){
-          saveBtn.textContent='画像を読み取り中…';
+          monthlyButton.textContent='画像を読み取り中…';
           const data=await readAsDataUrl(file);
           const tables=await window.readDutyImage(data,{
-            families:()=>replacementFamilies,filename:file.name,
+            families:()=>replacementFamilies,filename:file.name,monthlyOnly:true,
             actionLabel:index===files.length-1?'この内容で登録':'次の画像へ',
-            onStage:label=>{saveBtn.textContent=label;}
+            onStage:label=>{monthlyButton.textContent=label;}
           });
           if(!tables)return;
           const stored=await compactOriginal(data);
@@ -563,14 +563,15 @@
         }
         reviewedImages=pending;
       }
-      saveBtn.textContent='登録中…';
+      monthlyButton.textContent='登録中…';
       await saveUploadedRosters(reviewedImages,false);
-      reviewedImages=null;fileInput.value='';
+      reviewedImages=null;monthlyInput.value='';
     }catch(e){alert(e.message||'保存できませんでした。');}
     finally{
-      fileInput.disabled=saveBtn.disabled=photoInput.disabled=false;
+      monthlyInput.disabled=photoInput.disabled=false;
+      monthlyButton.disabled=!monthlyInput.files.length;
       photoButton.disabled=!photoInput.files.length;
-      saveBtn.hidden=!fileInput.files.length;saveBtn.textContent=reviewedImages?'確認した内容で再登録':'同じ画像をもう一度読み取る';
+      monthlyButton.textContent=reviewedImages?'確認した内容で再登録':'月間表を読み取る';
     }
   }
 
@@ -1352,10 +1353,10 @@
   });
   document.getElementById('submitDutyRequest')?.addEventListener('click',submitRequest);
   if(hasLegacyChangeForm)pasteChangeBtn.addEventListener('click',pasteChangeText);
-  if(hasLegacyChangeForm)saveChangesBtn.addEventListener('click',saveChanges);saveBtn.addEventListener('click',addImages);
+  if(hasLegacyChangeForm)saveChangesBtn.addEventListener('click',saveChanges);monthlyButton.addEventListener('click',addImages);
   photoInput.addEventListener('change',()=>{pendingPhotos=null;photoButton.disabled=!photoInput.files.length;});
   photoButton.addEventListener('click',postTemporaryPhotos);
-  fileInput.addEventListener('change',()=>{reviewedImages=null;addImages();});
+  monthlyInput.addEventListener('change',()=>{reviewedImages=null;monthlyButton.disabled=!monthlyInput.files.length;monthlyButton.textContent='月間表を読み取る';});
   document.addEventListener('visibilitychange',function(){if(!document.hidden){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();}});
   window.addEventListener('focus',function(){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();});
   document.addEventListener('yachiyo:admin-session-active',function(){load();});

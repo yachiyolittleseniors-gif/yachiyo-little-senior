@@ -200,7 +200,7 @@
     return result;
   }
 
-  window.readDutyImage=function(source,{families=[],onStage=()=>{},actionLabel='この内容で登録',filename='当番表'}={}){
+  window.readDutyImage=function(source,{families=[],onStage=()=>{},actionLabel='この内容で登録',filename='当番表',monthlyOnly=false}={}){
     const getFamilies=()=>((typeof families==='function'?families():families)||[]);
     const host=document.getElementById('dutyImageReview');
     host.hidden=false;host.replaceChildren();
@@ -237,13 +237,20 @@
       const gradeHeaders=cells.find(row=>row.slice(2).some(value=>/[123]\s*年/.test(value.normalize('NFKC'))));
       const detected=gradeHeaders?.slice(2).map(v=>Number(v.normalize('NFKC').match(/([123])\s*年/)?.[1]));
       const unique=detected?[...new Set(detected.filter(Boolean))]:[];
+      if(monthlyOnly&&count>1&&unique.length===count&&detected?.length===2*count&&
+         detected.every((grade,index)=>grade===unique[index%count])){
+        finish(null);
+        alert('午前・午後の臨時表です。「臨時当番表の掲載」から画像を掲載してください。');
+        return;
+      }
       let active=unique.length===count?unique:gradesOf(count);
       const settings=element('details'),summary=element('summary','',settings);
       const layoutLabel=element('label','表の形式',settings),layout=element('select','',layoutLabel);
-      layout.add(new Option('臨時表（午前・午後）','shifts'));
+      if(!monthlyOnly)layout.add(new Option('臨時表（午前・午後）','shifts'));
+      layoutLabel.hidden=monthlyOnly;
       layout.add(new Option('通常の月間表（学年別）','monthly'));
       const monthly=detected?.every((g,i)=>g&&g===detected[i-i%2])&&count>1;
-      layout.value=monthly||(!grid&&headerMonth&&!text.includes('午後'))?'monthly':'shifts';
+      layout.value=monthlyOnly||monthly||(!grid&&headerMonth&&!text.includes('午後'))?'monthly':'shifts';
       if(layout.value==='monthly'&&!unique.length)active=count===3?[3,2,1]:count===2?[2,1]:[1];
       const gradeLabel=element('label','原本の左から順に学年を選択',settings);
       const gradeSelect=element('select','',gradeLabel);

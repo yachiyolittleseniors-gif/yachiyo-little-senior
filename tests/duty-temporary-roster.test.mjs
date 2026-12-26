@@ -14,14 +14,17 @@ test('temporary duty builder creates a real saved roster path instead of a place
   assert(!auto.includes('画像生成・確定保存は次の段階で接続します'));
 });
 
-test('temporary image posting is the first manual option and has no review fields',()=>{
+test('the existing duty image control always posts the original without OCR or date fields',()=>{
   const form=board.match(/<section id="temporaryDutyPhotoPost"[\s\S]*?<\/section>/)?.[0];
   assert(form);
-  assert.match(form,/id="temporaryDutyPhotoInput"/);
-  assert.match(form,/id="postTemporaryDutyPhotos"/);
+  assert.match(form,/id="dutyRosterImageInput"/);
+  assert.match(form,/id="saveDutyRosterBtn"/);
   assert.doesNotMatch(form,/dutyImageReview|type="date"|<select/);
-  const temporary=board.indexOf('id="temporaryDutyCreateBtn"'),manual=board.indexOf('>画像から日付・担当者を取り込む<');
-  assert(temporary>board.indexOf(form)&&manual>temporary);
+  const temporary=board.indexOf('id="temporaryDutyCreateBtn"'),monthly=board.indexOf('id="monthlyDutyImageImport"');
+  assert(temporary>board.indexOf(form)&&monthly>=0&&monthly<board.indexOf(form));
+  assert.equal((board.match(/id="dutyRosterImageInput"/g)||[]).length,1);
+  assert.match(roster,/photoButton\.addEventListener\('click',postTemporaryPhotos\)/);
+  assert.doesNotMatch(roster.match(/async function postTemporaryPhotos\(\)[\s\S]*?let reviewedImages/)[0],/readDutyImage|addImages/);
   assert.match(board,/class="duty-manual-upload"/);
   assert.match(board,/<script\s+src="\.\/board-duty-roster\.js\?v=[^"\s]+"><\/script>/);
   assert.match(board,/duty-grade-policy\.js\?v=20261103-temp-roster1/);

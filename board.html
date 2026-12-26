@@ -1092,7 +1092,7 @@ body:after{display:none!important;content:none!important}
 #dutyExclusionFields+#dutyAutoTestCreate{grid-column:1/-1}
 </style>
 <script src="./reading-position.js?v=20261001-refresh1"></script>
-<link rel="stylesheet" href="./duty-month-grades.css?v=20261226-photo-post">
+<link rel="stylesheet" href="./duty-month-grades.css?v=20261226-direct-photo">
 <style>
 #dutyRequestStatusContent > .duty-change-section{margin-top:16px;padding:13px}
 #dutyRequestStatusContent .duty-change-preview{color:#5b6572;border:0;background:transparent}
@@ -1696,13 +1696,20 @@ main.wrap{padding-bottom:38px!important}
       </div>
       <div class="duty-auto-test-note">保護者出欠の登録情報を使い、家庭単位・50音順で当番表（案）を作成します。確定するまでは公開中の当番表には影響しません。</div>
       <div id="dutyAutoTestPreview" class="duty-auto-test-preview" hidden></div>
+      <details id="monthlyDutyImageImport" class="duty-manual-upload">
+        <summary>通常の月間当番表を画像から取り込む</summary>
+        <label for="monthlyDutyImageInput">月間当番表の画像（複数選択可）</label>
+        <input id="monthlyDutyImageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
+        <button id="readMonthlyDutyImageBtn" type="button" disabled>月間表を読み取る</button>
+        <div id="dutyImageReview" hidden></div>
+      </details>
     </div>
 
     <section id="temporaryDutyPhotoPost" class="duty-manual-register duty-admin-section-card">
       <h3>臨時当番表の掲載</h3>
-      <label for="temporaryDutyPhotoInput">当番表の画像（複数選択可）</label>
-      <input id="temporaryDutyPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
-      <button id="postTemporaryDutyPhotos" type="button" disabled>画像を掲載する</button>
+      <label for="dutyRosterImageInput">当番表の画像（複数選択可）</label>
+      <input id="dutyRosterImageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
+      <button id="saveDutyRosterBtn" type="button" disabled>画像を掲載する</button>
     </section>
 
     <details class="duty-manual-register duty-admin-section-card">
@@ -1717,14 +1724,6 @@ main.wrap{padding-bottom:38px!important}
           <button id="temporaryDutyPreview" type="button">臨時当番表（案）を作成</button>
           <div id="temporaryDutyResult" hidden></div>
         </div>
-        <details class="duty-manual-upload">
-          <summary>画像から日付・担当者を取り込む</summary>
-          <label for="dutyRosterImageInput">当番表の画像（複数選択可）</label>
-          <input id="dutyRosterImageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
-          <p id="dutyRosterAdminHelp">画像を選ぶと日付と担当者を読み取ります。内容を確認して登録すると、当番変更を申請できます。</p>
-          <button id="saveDutyRosterBtn" type="button" hidden>同じ画像をもう一度読み取る</button>
-          <div id="dutyImageReview" hidden></div>
-        </details>
       </div>
     </details>
 
@@ -1898,10 +1897,10 @@ main.wrap{padding-bottom:38px!important}
 <script src="./board-referee-documents.js?v=20261002-hide-save1"></script>
 <script src="./board-tournaments.js?v=20260914-1"></script>
 <script src="./board-meetings.js?v=20261002-hide-save1"></script>
-<script src="./duty-image-reader.js?v=20261226-name-review"></script>
+<script src="./duty-image-reader.js?v=20261226-monthly-import"></script>
 <script src="./duty-roster-data.js?v=20261225-shifts"></script>
 <script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1-shifts"></script>
-<script src="./board-duty-roster.js?v=20261226-photo-post"></script>
+<script src="./board-duty-roster.js?v=20261226-direct-photo"></script>
 <script src="./board-duty-auto-test.js?v=20261107-month-continuation1"></script>
 <script src="./board-rules.js?v=20261003-listcollapse1"></script>
 <script src="./board-archive.js?v=20261003-listcollapse1"></script>
