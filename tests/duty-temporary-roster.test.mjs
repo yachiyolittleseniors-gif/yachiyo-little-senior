@@ -136,3 +136,22 @@ test('name review keeps ambiguous OCR out of the saved name until explicitly sel
   assert.equal(resolve('木材',{text:'木村',confidence:30},names,20),'');
   assert.equal(resolve('木村',null,[],100),'');
 });
+
+test('a shift sheet combines months, orders grades 2 then 1 under each shift and keeps vacancies empty',()=>{
+  const source=readFileSync(new URL('../duty-shift-sheet.js',import.meta.url),'utf8');
+  const context={window:{}};vm.runInNewContext(source,context);
+  const jan={year:2027,month:1,grades:[1,2],rows:[[4,'月','甲','—','乙','丙']],sheetNote:'1/4 午後は空き'};
+  const dec={year:2026,month:12,grades:[2,1],rows:[[28,'月','丁','戊','己','庚']]};
+  const sheet=context.window.DutyShiftSheet.layout([jan,dec]);
+  assert.deepEqual(Array.from(sheet.grades),[2,1]);
+  assert.deepEqual(Array.from(sheet.rows,row=>[row.date,...Array.from(row.cells,c=>c.value)]),[
+    ['2026/12/28','丁','己','戊','庚'],['2027/1/4','乙','甲','丙','']
+  ]);
+  assert.equal(sheet.note,jan.sheetNote);
+  const separate={...jan,grades:[3],rows:[[4,'月','辛','壬']]};
+  const merged=context.window.DutyShiftSheet.layout([jan,separate],(table,row,grade,name)=>
+    name==='甲'?{value:'交代',changed:true,original:name}:{value:name});
+  assert.equal(merged.rows.length,1);
+  assert.deepEqual(Array.from(merged.rows[0].cells,c=>c.value),['辛','乙','交代','壬','丙','']);
+  assert.equal(merged.rows[0].cells[2].changed,true);
+});

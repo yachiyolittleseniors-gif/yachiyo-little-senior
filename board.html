@@ -1719,9 +1719,14 @@ main.wrap{padding-bottom:38px!important}
         <button id="temporaryDutyCreateBtn" type="button">＋ 臨時当番表を作成</button>
         <div id="temporaryDutyBuilder" class="temporary-duty-builder" hidden>
           <b>臨時当番表</b>
-          <p>日付と時間帯を選び、学年ごとに担当者2名を入力してください。案を確認して確定すると、当番表に「臨時」と表示され、当番変更申請が使えます。</p>
+          <label for="temporaryDutyFormat">表の形式</label>
+          <select id="temporaryDutyFormat"><option value="shifts">午前・午後に分ける</option><option value="single">同じ時間帯に各学年2名</option></select>
+          <p id="temporaryDutyHint">担当者を午前・午後の順に入力してください。未定の枠は空欄で掲載できます。</p>
           <div id="temporaryDutyRows"></div>
           <button id="temporaryDutyAddDate" type="button">＋ 日付を追加</button>
+          <label id="temporaryDutyNoteField" for="temporaryDutyNote">表の下の注意書き（任意）
+            <textarea id="temporaryDutyNote" rows="2" maxlength="800"></textarea>
+          </label>
           <button id="temporaryDutyPreview" type="button">臨時当番表（案）を作成</button>
           <div id="temporaryDutyResult" hidden></div>
         </div>
@@ -1904,8 +1909,9 @@ main.wrap{padding-bottom:38px!important}
 <script src="./duty-image-reader.js?v=20261226-monthly-import"></script>
 <script src="./duty-roster-data.js?v=20261225-shifts"></script>
 <script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1-shifts"></script>
-<script src="./board-duty-roster.js?v=20261226-direct-photo"></script>
-<script src="./board-duty-auto-test.js?v=20261226-temp-assignees"></script>
+<script src="./duty-shift-sheet.js?v=20261226-shift-layout"></script>
+<script src="./board-duty-roster.js?v=20261226-shift-layout"></script>
+<script src="./board-duty-auto-test.js?v=20261226-shift-layout"></script>
 <script src="./board-rules.js?v=20261003-listcollapse1"></script>
 <script src="./board-archive.js?v=20261003-listcollapse1"></script>
 
@@ -2335,6 +2341,19 @@ main.wrap{padding-bottom:38px!important}
 }
 </style>
 <style id="temporary-duty-ios-and-multigrade-fix">
+#temporaryDutyBuilder [hidden],#temporaryDutyRows .tmp-slot-field[hidden]{display:none!important}
+#temporaryDutyFormat,#temporaryDutyNote{box-sizing:border-box;width:100%;max-width:100%;font:inherit;font-size:16px;color:#17202b;background:white}
+#temporaryDutyNoteField{display:block;margin-top:12px}
+#temporaryDutyNote{display:block;min-height:52px;padding:6px}
+#temporaryDutyRows .tmp-grade-option{margin:0!important;gap:4px!important}
+#temporaryDutyRows .tmp-grade-option span{white-space:nowrap}
+#dutyRosterCard .duty-shift-sheet caption{text-align:left;font-size:16px;font-weight:800;padding:0 0 6px}
+#dutyRosterCard .duty-shift-sheet table{width:100%;min-width:0;table-layout:fixed}
+#dutyRosterCard .duty-shift-sheet th,#dutyRosterCard .duty-shift-sheet td{border:1px solid #363636;text-align:center}
+#dutyRosterCard .duty-shift-sheet thead th{background:#00ad50;color:#102719}
+#dutyRosterCard .duty-shift-sheet tbody th{white-space:nowrap;font-weight:inherit}
+#dutyRosterCard .duty-shift-sheet .shift-sheet-note{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding:4px 2px}
+
 #temporaryDutyRows .tmp-date-field,
 #temporaryDutyRows .tmp-slot-field,
 #temporaryDutyRows .tmp-grade-field{
@@ -2435,7 +2454,6 @@ main.wrap{padding-bottom:38px!important}
   gap:8px!important;
   margin-top:2px!important;
 }
-#temporaryDutyRows .tmp-grade-assignees:not([hidden]),
 #temporaryDutyRows .tmp-assignee-field{
   display:grid;
   grid-template-columns:minmax(0,1fr);
@@ -2444,7 +2462,6 @@ main.wrap{padding-bottom:38px!important}
   margin:0!important;
   padding:0!important;
 }
-#temporaryDutyRows .tmp-grade-assignees[hidden]{display:none!important}
 #temporaryDutyRows .tmp-assignee-field .tmp-assignee{
   box-sizing:border-box;
   width:100%!important;

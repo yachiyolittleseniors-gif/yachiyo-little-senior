@@ -226,8 +226,32 @@
     const end=new Date(Number(table.year),Number(table.month)-1,lastDay,23,59,59,999);
     return now<=end;
   }
+  function shiftSheetMarkup(tables){
+    const sheet=window.DutyShiftSheet.layout(tables,function(table,row,grade,name){
+      return window.DutyRosterData.applyChanges(table,row[0],grade,name,changes);
+    });
+    const gradeHeaders=sheet.grades.map(grade=>'<th scope="col">'+escapeHtml(grade)+'年</th>').join('');
+    const shiftHeaders=['午前','午後'].map(shift=>'<th scope="colgroup" colspan="'+sheet.grades.length+'">'+shift+'</th>').join('');
+    const rows=sheet.rows.map(function(row){
+      const cells=row.cells.map(function(cell){
+        const attrs=cell.changed?' class="is-changed" title="変更前：'+escapeHtml(cell.original)+'"':'';
+        return '<td'+attrs+'>'+escapeHtml(cell.value)+'</td>';
+      }).join('');
+      return '<tr><th scope="row">'+escapeHtml(row.date)+'</th><td>'+escapeHtml(row.weekday)+'</td>'+cells+'</tr>';
+    }).join('');
+    const note=sheet.note?'<div class="duty-sheet-note shift-sheet-note">'+escapeHtml(sheet.note)+'</div>':'';
+    return '<section class="duty-digital-roster is-temporary duty-shift-sheet"><div class="duty-table-scroll"><table>'+
+      '<caption>臨時当番表</caption><colgroup><col style="width:21%"><col style="width:8%"></colgroup>'+
+      '<colgroup span="'+sheet.grades.length+'"></colgroup><colgroup span="'+sheet.grades.length+'"></colgroup>'+
+      '<thead><tr><th scope="col" rowspan="2">日付</th><th scope="col" rowspan="2">曜日</th>'+shiftHeaders+'</tr><tr>'+
+      gradeHeaders+gradeHeaders+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+note+'</section>';
+  }
   function renderTables(){
-    tableList.innerHTML=images.filter(function(item){return item.table&&isPublicRosterActive(item)&&canViewRoster(item)}).map(function(item){const table=item.table;const grades=table.grades||[2,1],temporary=table.temporary===true;
+    tableList.innerHTML=publicRosterGroups().map(function(group){
+      const table=group[0].table;
+      if(!table)return '';
+      const grades=table.grades||[2,1],temporary=table.temporary===true;
+      if(temporary&&table.splitShifts)return shiftSheetMarkup(group.map(item=>item.table));
       const rows=table.rows.map(function(row,index){
         const cells=grades.flatMap(function(grade,group){return [0,1].map(function(column){return appliedCell(table,row,grade,column,row[2+group*2+column]);});});
         const cellMarkup=cells.map(function(cell){const title=cell.changed?' title="変更前：'+escapeHtml(cell.original)+'"':'';return'<td class="'+(cell.changed?'is-changed':'')+'"'+title+'><span>'+escapeHtml(cell.value||'—')+'</span></td>'}).join('');
@@ -241,6 +265,17 @@
       const note=table.splitShifts===true?'午前・午後の臨時当番表です。赤字は変更箇所です。':temporary?'臨時で追加した当番表です。時間帯は曜日欄に表示しています。':('黄色の日は里山活動日です。駐車場所にご注意ください。'+(hasChanges?'<br>赤字は変更箇所です。':''));
       return'<section class="duty-digital-roster'+(grades.length===3?' has-three-grades':'')+(temporary?' is-temporary':'')+'" aria-label="'+table.year+'年'+table.month+'月の'+(temporary?'臨時当番表':'当番表')+'"><div class="duty-table-scroll"><table><colgroup><col style="width:12%"><col style="width:8%"><col style="width:8%"><col span="'+(grades.length*2)+'" style="width:'+(72/(grades.length*2))+'%"></colgroup><thead><tr><th>'+table.year+'年</th><th>日付</th><th>曜日</th>'+grades.map(function(grade){return'<th colspan="2">'+grade+'年生</th>';}).join('')+'</tr>'+shiftHeader+'</thead><tbody>'+rows+'</tbody></table></div><div class="duty-sheet-note">'+note+'</div></section>';
     }).join('');
+  }
+  function publicRosterGroups(){
+    const groups=new Map();
+    for(const item of images){
+      if(!canViewRoster(item))continue;
+      const table=item.table;
+      const key=(table?.temporary&&table.splitShifts&&table.sheetGroup)||item;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(item);
+    }
+    return Array.from(groups.values()).filter(group=>group.some(item=>isPublicRosterActive(item)));
   }
   function cleanupExpiredImages(now=new Date()){
     const cutoffYear=now.getFullYear()-1,cutoffMonth=now.getMonth()+1;
@@ -272,13 +307,19 @@
     const existingImages=new Map([list,photoList].flatMap(container=>Array.from(container.querySelectorAll('.duty-roster-image[data-duty-id]'),image=>[image.dataset.dutyId,image])));
     const imageFragment=document.createDocumentFragment();
     const photoFragment=document.createDocumentFragment();
-    images.forEach(function(item,index){
-      const sourceKey=imageSourceKey(item);let image=existingImages.get(String(item.id));
-      if(!image||image.dataset.sourceKey!==sourceKey){image=document.createElement('img');image.className='duty-roster-image';image.src=imageSource(item);image.dataset.dutyId=String(item.id);image.dataset.sourceKey=sourceKey}
-      image.alt=item.imageOnly?'臨時当番表 '+item.name:item.name||('当番表 '+(index+1));image.loading=index===0?'eager':'lazy';image.decoding='async';
-      if(isPublicRosterActive(item)&&canViewRoster(item)){
-        (item.imageOnly?photoFragment:imageFragment).appendChild(image);
+    publicRosterGroups().forEach(function(group,index){
+      const item=group[0],sourceKey=group.map(imageSourceKey).join('|');
+      let image=existingImages.get(String(item.id));
+      if(!image||image.dataset.sourceKey!==sourceKey){
+        image=document.createElement('img');image.className='duty-roster-image';
+        image.src=group.length===1?imageSource(item):window.DutyShiftSheet.original(window.DutyShiftSheet.layout(group.map(member=>member.table)));
+        image.dataset.dutyId=String(item.id);image.dataset.sourceKey=sourceKey;
       }
+      image.alt=item.imageOnly?'臨時当番表 '+item.name:group.length>1?'臨時当番表':item.name||('当番表 '+(index+1));
+      image.loading=index===0?'eager':'lazy';image.decoding='async';
+      (item.imageOnly?photoFragment:imageFragment).appendChild(image);
+    });
+    images.forEach(function(item,index){
       const row=document.createElement('div');row.className='duty-roster-admin-item'+(item.testMode?' is-test-mode':'');const name=document.createElement('span');name.textContent=adminImageLabel(item,index);const actions=document.createElement('div');actions.className='duty-roster-admin-actions';
       const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='上へ';up.disabled=index===0;up.addEventListener('click',function(){move(index,-1)});
       const down=document.createElement('button');down.type='button';down.textContent='↓';down.title='下へ';down.disabled=index===images.length-1;down.addEventListener('click',function(){move(index,1)});

@@ -279,6 +279,10 @@ function init(){
 function initTemporaryDuty(){
   var open=document.getElementById('temporaryDutyCreateBtn'),box=document.getElementById('temporaryDutyBuilder'),rows=document.getElementById('temporaryDutyRows'),add=document.getElementById('temporaryDutyAddDate'),make=document.getElementById('temporaryDutyPreview'),result=document.getElementById('temporaryDutyResult');
   if(!open||!box||!rows||!add||!make||!result||open.dataset.bound==='1')return;open.dataset.bound='1';
+  const format=document.getElementById('temporaryDutyFormat'),note=document.getElementById('temporaryDutyNote');
+  const hint=document.getElementById('temporaryDutyHint'),noteField=document.getElementById('temporaryDutyNoteField');
+  const shifts=['午前','午後'];
+  const split=()=>format.value==='shifts';
   var pendingDetails=[];
   function clearPreview(){
     result.hidden=true;
@@ -289,28 +293,34 @@ function initTemporaryDuty(){
   function row(){
     var d=document.createElement('div');d.className='temporary-duty-row';
     d.innerHTML='<label class="tmp-date-field"><span class="tmp-field-label">日付</span><input type="date" class="tmp-date" aria-label="日付"></label><div class="tmp-grade-field"><span class="tmp-field-label">対象学年（複数選択可）</span><div class="tmp-grade-options"><label class="tmp-grade-option"><input type="checkbox" value="3"><span>3年</span></label><label class="tmp-grade-option"><input type="checkbox" value="2" checked><span>2年</span></label><label class="tmp-grade-option"><input type="checkbox" value="1" checked><span>1年</span></label></div><div class="tmp-grade-names"></div></div><label class="tmp-slot-field"><span class="tmp-field-label">時間帯</span><select class="tmp-slot" aria-label="時間帯"><option value="午前">午前</option><option value="午後">午後</option><option value="終日" selected>終日</option></select></label><button type="button" class="tmp-remove">削除</button>';
-    var gradeNames=d.querySelector('.tmp-grade-names');
-    d.querySelectorAll('.tmp-grade-option input').forEach(function(checkbox){
-      var group=document.createElement('div');
-      group.className='tmp-grade-assignees';
-      group.hidden=!checkbox.checked;
-      for(var person=1;person<=2;person++){
-        var field=document.createElement('label');
+    const gradeNames=d.querySelector('.tmp-grade-names');
+    const checkboxes=Array.from(d.querySelectorAll('.tmp-grade-option input'));
+    const fields=checkboxes.map(function(checkbox){
+      return shifts.map(function(shift,index){
+        const field=document.createElement('label');
         field.className='tmp-assignee-field';
-        var caption=document.createElement('span');
+        const caption=document.createElement('span');
         caption.className='tmp-field-label';
-        caption.textContent=checkbox.value+'年・担当者'+person;
-        var input=document.createElement('input');
-        input.type='text';
-        input.className='tmp-assignee';
-        input.dataset.grade=checkbox.value;
-        input.autocomplete='off';
+        const input=document.createElement('input');
+        input.type='text';input.className='tmp-assignee';input.dataset.grade=checkbox.value;
+        input.dataset.position=String(index);input.autocomplete='off';input.maxLength=60;
         field.append(caption,input);
-        group.appendChild(field);
-      }
-      gradeNames.appendChild(group);
-      checkbox.addEventListener('change',function(){group.hidden=!checkbox.checked;});
+        return {field,caption,checkbox,shift,index};
+      });
     });
+    function updateFields(){
+      const shiftLayout=split();
+      d.querySelector('.tmp-slot-field').hidden=shiftLayout;
+      const ordered=shiftLayout?shifts.flatMap((_,i)=>fields.map(pair=>pair[i])):fields.flat();
+      ordered.forEach(function({field,caption,checkbox,shift,index}){
+        field.hidden=!checkbox.checked;
+        caption.textContent=shiftLayout?shift+'・'+checkbox.value+'年':checkbox.value+'年・担当者'+(index+1);
+        gradeNames.appendChild(field);
+      });
+    }
+    d.addEventListener('duty-format-change',updateFields);
+    checkboxes.forEach(checkbox=>checkbox.addEventListener('change',updateFields));
+    updateFields();
     d.querySelector('.tmp-remove').onclick=function(){d.remove();clearPreview();};
     rows.appendChild(d);
     clearPreview();
@@ -336,12 +346,30 @@ function initTemporaryDuty(){
     var footY=top+52+entries.length*rowH+38;ctx.fillStyle='#596474';ctx.font='600 18px sans-serif';ctx.textAlign='left';ctx.fillText('※ 急な練習・大会などで追加した臨時のお当番です。',left,footY);
     return canvas.toDataURL('image/png');
   }
-  function detailForGroup(group){
-    var slots={},entries=group.entries.slice().sort(function(a,b){return a.day-b.day});
-    entries.forEach(function(entry){slots[entry.day]=entry.slot;});
-    var first=entries[0].day,last=entries[entries.length-1].day,dateLabel=first===last?String(first):first+'-'+last,gradeLabel=group.grades.join('-');
-    return{name:'臨時当番表_'+group.year+'年'+String(group.month).padStart(2,'0')+'月_'+gradeLabel+'年_'+dateLabel+'日.png',data:makeCanvas(group),table:{year:group.year,month:group.month,grades:group.grades.map(Number),activityDays:[],rows:entries.map(function(entry){var cells=[entry.day,entry.weekday];group.grades.forEach(function(grade){cells.push(entry.namesByGrade[grade][0],entry.namesByGrade[grade][1]);});return cells;}),temporary:true,slots:slots}};
+  function detailForGroup(group,batchId){
+    const entries=group.entries.slice().sort((a,b)=>a.day-b.day);
+    const table={year:group.year,month:group.month,grades:group.grades.map(Number),activityDays:[],temporary:true,
+      rows:entries.map(function(entry){
+        const cells=[entry.day,entry.weekday];
+        group.grades.forEach(grade=>cells.push(...entry.namesByGrade[grade]));
+        return cells;
+      })};
+    if(split()){
+      table.splitShifts=true;table.sheetGroup=batchId;table.sheetNote=note.value.trim();
+    }else{
+      table.slots=Object.fromEntries(entries.map(entry=>[entry.day,entry.slot]));
+    }
+    const name='臨時当番表_'+group.year+'年'+group.month+'月_'+group.grades.join('-')+'年_'+entries[0].day+'日.png';
+    const data=split()?window.DutyShiftSheet.original(window.DutyShiftSheet.layout([table])):makeCanvas(group);
+    return {name,data,table};
   }
+  format.addEventListener('change',function(){
+    noteField.hidden=!split();
+    hint.textContent=split()?'担当者を午前・午後の順に入力してください。未定の枠は空欄で掲載できます。':'日付と時間帯を選び、学年ごとに担当者2名を入力してください。';
+    Array.from(rows.children).forEach(row=>row.dispatchEvent(new Event('duty-format-change')));
+    clearPreview();
+  });
+  note.addEventListener('input',clearPreview);
   open.onclick=function(){box.hidden=!box.hidden;open.textContent=box.hidden?'＋ 臨時当番表を作成':'臨時当番表を閉じる ▲';if(!box.hidden&&!rows.children.length)row();};
   add.onclick=row;
   make.onclick=function(){
@@ -355,8 +383,8 @@ function initTemporaryDuty(){
         namesByGrade[grade]=[];
         for(var person=0;person<inputs.length;person++){
           var name=inputs[person].value.trim();
-          if(!name){alert((i+1)+'行目の'+grade+'年の担当者'+(person+1)+'を入力してください。');inputs[person].focus();return;}
-          namesByGrade[grade].push(name);
+          if(!name&&!split()){alert((i+1)+'行目の'+grade+'年の担当者'+(person+1)+'を入力してください。');inputs[person].focus();return;}
+          namesByGrade[grade].push(name||'—');
         }
       }
       var parts=date.split('-').map(Number),dt=new Date(parts[0],parts[1]-1,parts[2]);if(dt.getFullYear()!==parts[0]||dt.getMonth()+1!==parts[1]||dt.getDate()!==parts[2]){alert((i+1)+'行目の日付を確認してください。');return;}
@@ -365,10 +393,20 @@ function initTemporaryDuty(){
     }
     if(!entries.length){alert('臨時当番を1件以上入力してください。');return;}
     var groups=new Map();entries.forEach(function(entry){var key=entry.year+'-'+entry.month+'-'+entry.grades.join(','),group=groups.get(key)||{year:entry.year,month:entry.month,grades:entry.grades.slice(),entries:[]};group.entries.push(entry);groups.set(key,group);});
-    pendingDetails=Array.from(groups.values()).map(detailForGroup);
+    const batchId=crypto.randomUUID?.()||'shifts-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    pendingDetails=Array.from(groups.values(),group=>detailForGroup(group,batchId));
     result.replaceChildren();result.hidden=false;
     var heading=document.createElement('b');heading.textContent='臨時当番表（案）';result.appendChild(heading);
-    pendingDetails.forEach(function(detail){var card=document.createElement('div');card.className='temporary-duty-preview-item';var label=document.createElement('strong');label.textContent=detail.table.year+'年'+detail.table.month+'月 '+detail.table.grades.join('・')+'年生';var img=document.createElement('img');img.src=detail.data;img.alt=label.textContent+' 臨時当番表';card.append(label,img);result.appendChild(card);});
+    let previews=pendingDetails;
+    if(split()&&pendingDetails.length>1){
+      const sheet=window.DutyShiftSheet.layout(pendingDetails.map(detail=>detail.table));
+      previews=[{data:window.DutyShiftSheet.original(sheet)}];
+    }
+    previews.forEach(function(detail){
+      const card=document.createElement('div');card.className='temporary-duty-preview-item';
+      const img=document.createElement('img');img.src=detail.data;img.alt='臨時当番表の作成案';
+      card.appendChild(img);result.appendChild(card);
+    });
     var confirmBtn=document.createElement('button');confirmBtn.type='button';confirmBtn.className='temporary-duty-confirm';confirmBtn.textContent='この臨時当番表を確定';
     confirmBtn.onclick=async function(){
       if(!window.confirmTemporaryDutyRosters){alert('臨時当番表の登録機能を読み込めませんでした。ページを再読み込みしてください。');return;}
