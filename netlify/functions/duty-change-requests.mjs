@@ -433,6 +433,7 @@ function requestMatchesRoster(roster,date,fromGrade,fromName){
         const grade=String(grades[Math.floor(index/2)]);
         if(grade!==String(fromGrade))return false;
         let current=rosterCanonicalName(name);
+        if(!current||/^[-ー―‐–—－]+$/.test(current))return false;
         changes.forEach(change=>{
           if(!change||String(change.status||"active")==="cancelled")return;
           if(String(change.date||"")!==date||String(change.grade||"")!==grade)return;

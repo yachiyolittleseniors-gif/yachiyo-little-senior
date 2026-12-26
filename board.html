@@ -1092,7 +1092,7 @@ body:after{display:none!important;content:none!important}
 #dutyExclusionFields+#dutyAutoTestCreate{grid-column:1/-1}
 </style>
 <script src="./reading-position.js?v=20261001-refresh1"></script>
-<link rel="stylesheet" href="./duty-month-grades.css?v=20261005-month1">
+<link rel="stylesheet" href="./duty-month-grades.css?v=20261225-shifts">
 <style>
 #dutyRequestStatusContent > .duty-change-section{margin-top:16px;padding:13px}
 #dutyRequestStatusContent .duty-change-preview{color:#5b6572;border:0;background:transparent}
@@ -1710,8 +1710,8 @@ main.wrap{padding-bottom:38px!important}
           <summary>画像を手動登録</summary>
           <label for="dutyRosterImageInput">当番表の画像（複数選択可）</label>
           <input id="dutyRosterImageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
-          <p id="dutyRosterAdminHelp">自動作成・臨時作成で対応できない特殊な当番表のみ、こちらから画像を登録してください。</p>
-          <button id="saveDutyRosterBtn" type="button">画像から表を作成</button>
+          <p id="dutyRosterAdminHelp">画像を選ぶと日付と担当者を読み取ります。内容を確認して登録すると、当番変更を申請できます。</p>
+          <button id="saveDutyRosterBtn" type="button" hidden>同じ画像をもう一度読み取る</button>
           <div id="dutyImageReview" hidden></div>
         </details>
       </div>
@@ -1887,10 +1887,10 @@ main.wrap{padding-bottom:38px!important}
 <script src="./board-referee-documents.js?v=20261002-hide-save1"></script>
 <script src="./board-tournaments.js?v=20260914-1"></script>
 <script src="./board-meetings.js?v=20261002-hide-save1"></script>
-<script src="./duty-image-reader.js?v=20261005-month1"></script>
-<script src="./duty-roster-data.js?v=20260918-1"></script>
-<script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1"></script>
-<script src="./board-duty-roster.js?v=20261112-history-request-number1"></script>
+<script src="./duty-image-reader.js?v=20261225-shifts"></script>
+<script src="./duty-roster-data.js?v=20261225-shifts"></script>
+<script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1-shifts"></script>
+<script src="./board-duty-roster.js?v=20261225-shifts"></script>
 <script src="./board-duty-auto-test.js?v=20261107-month-continuation1"></script>
 <script src="./board-rules.js?v=20261003-listcollapse1"></script>
 <script src="./board-archive.js?v=20261003-listcollapse1"></script>

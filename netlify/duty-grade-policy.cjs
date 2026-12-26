@@ -36,6 +36,8 @@
     // Temporary rosters add emergency duty slots but must not redefine the
     // month's normal active grades when a regular roster exists.
     const regular=tables.filter(t=>t.temporary!==true);
+    const shifts=tables.filter(t=>t.splitShifts===true&&t.rows.some(row=>row[0]===parts.day));
+    if(shifts.length)return [...new Set(regular.concat(shifts).flatMap(grades))];
     const candidates=regular.length?regular:tables;
     const first=grades(candidates[0]);
     if(!first.length||candidates.some(t=>grades(t).slice().sort().join(',')!==first.slice().sort().join(',')))return [];

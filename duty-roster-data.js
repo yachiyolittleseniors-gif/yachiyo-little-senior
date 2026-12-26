@@ -18,7 +18,7 @@
     ]}
   ];
   const LEGACY_TABLES={'duty-mtwelqz2-e6tiec':INITIAL_TABLES[0],'duty-mtwelqz8-wzdvxy':INITIAL_TABLES[1]};
-  function cleanName(value){return String(value||'').normalize('NFKC').replace(/[\s　]+/g,'').replace(/(?:さん|様)$/,'').replace(/[。、,，]+$/,'').trim().slice(0,60).replace(/^桓浦(?=$|\()/,'椙浦')}
+  function cleanName(value){return String(value||'').normalize('NFKC').replace(/[\s　]+/g,'').replace(/(?:さん|様)$/,'').replace(/[。、,，]+$/,'').trim().slice(0,60).replace(/^[-ー―‐–—]+$/,'').replace(/^桓浦(?=$|\()/,'椙浦')}
   function nameKey(value){return cleanName(value).replace(/[()]/g,'')}
   function tableForImage(image){return image?.table||LEGACY_TABLES[image?.id]||null}
   function applyChanges(table,day,grade,name,changes){

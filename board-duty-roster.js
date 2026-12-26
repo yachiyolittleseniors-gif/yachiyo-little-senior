@@ -222,15 +222,16 @@
     tableList.innerHTML=images.filter(function(item){return item.table&&isPublicRosterActive(item)&&canViewRoster(item)}).map(function(item){const table=item.table;const grades=table.grades||[2,1],temporary=table.temporary===true;
       const rows=table.rows.map(function(row,index){
         const cells=grades.flatMap(function(grade,group){return [0,1].map(function(column){return appliedCell(table,row,grade,column,row[2+group*2+column]);});});
-        const cellMarkup=cells.map(function(cell){const title=cell.changed?' title="変更前：'+escapeHtml(cell.original)+'"':'';return'<td class="'+(cell.changed?'is-changed':'')+'"'+title+'><span>'+escapeHtml(cell.value)+'</span></td>'}).join('');
+        const cellMarkup=cells.map(function(cell){const title=cell.changed?' title="変更前：'+escapeHtml(cell.original)+'"':'';return'<td class="'+(cell.changed?'is-changed':'')+'"'+title+'><span>'+escapeHtml(cell.value||'—')+'</span></td>'}).join('');
         const slot=temporary&&table.slots?String(table.slots[row[0]]||''):'';
         const weekday=escapeHtml(row[1])+(slot?'<small class="duty-temp-slot">【'+escapeHtml(slot)+'】</small>':'');
         const monthLabel=temporary?table.month+'月<small class="duty-temp-label">臨時</small>':table.month+'月';
         return'<tr class="'+(table.activityDays.includes(row[0])?'is-activity':'')+'">'+(index===0?'<th class="duty-month" scope="rowgroup" rowspan="'+table.rows.length+'">'+monthLabel+'</th>':'')+'<th scope="row">'+row[0]+'</th><td class="duty-weekday duty-weekday-'+row[1]+'">'+weekday+'</td>'+cellMarkup+'</tr>';
       }).join('');
       const hasChanges=changes.some(function(change){return change.date.startsWith(table.year+'-'+String(table.month).padStart(2,'0')+'-')});
-      const note=temporary?'臨時で追加した当番表です。時間帯は曜日欄に表示しています。':('黄色の日は里山活動日です。駐車場所にご注意ください。'+(hasChanges?'<br>赤字は変更箇所です。':''));
-      return'<section class="duty-digital-roster'+(grades.length===3?' has-three-grades':'')+(temporary?' is-temporary':'')+'" aria-label="'+table.year+'年'+table.month+'月の'+(temporary?'臨時当番表':'当番表')+'"><div class="duty-table-scroll"><table><colgroup><col style="width:12%"><col style="width:8%"><col style="width:8%"><col span="'+(grades.length*2)+'" style="width:'+(72/(grades.length*2))+'%"></colgroup><thead><tr><th>'+table.year+'年</th><th>日付</th><th>曜日</th>'+grades.map(function(grade){return'<th colspan="2">'+grade+'年生</th>';}).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="duty-sheet-note">'+note+'</div></section>';
+      const shiftHeader=table.splitShifts===true?'<tr><th colspan="3"></th>'+grades.map(()=>'<th>午前</th><th>午後</th>').join('')+'</tr>':'';
+      const note=table.splitShifts===true?'午前・午後の臨時当番表です。赤字は変更箇所です。':temporary?'臨時で追加した当番表です。時間帯は曜日欄に表示しています。':('黄色の日は里山活動日です。駐車場所にご注意ください。'+(hasChanges?'<br>赤字は変更箇所です。':''));
+      return'<section class="duty-digital-roster'+(grades.length===3?' has-three-grades':'')+(temporary?' is-temporary':'')+'" aria-label="'+table.year+'年'+table.month+'月の'+(temporary?'臨時当番表':'当番表')+'"><div class="duty-table-scroll"><table><colgroup><col style="width:12%"><col style="width:8%"><col style="width:8%"><col span="'+(grades.length*2)+'" style="width:'+(72/(grades.length*2))+'%"></colgroup><thead><tr><th>'+table.year+'年</th><th>日付</th><th>曜日</th>'+grades.map(function(grade){return'<th colspan="2">'+grade+'年生</th>';}).join('')+'</tr>'+shiftHeader+'</thead><tbody>'+rows+'</tbody></table></div><div class="duty-sheet-note">'+note+'</div></section>';
     }).join('');
   }
   function cleanupExpiredImages(now=new Date()){
@@ -297,10 +298,10 @@
 
   function readAsDataUrl(file){return new Promise(function(resolve,reject){const reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''))};reader.onerror=reject;reader.readAsDataURL(file)})}
 
-  async function persist(successMessage,updateMessage,announceLatest){
+  async function persist(successMessage,updateMessage,announceLatest,rosterVersion){
     const adminPassword=panel.dataset.adminPassword||'';if(!adminPassword)throw new Error('管理画面を開き直してください。')
     const payload={initialized:true,images:images,changes:changes};if(JSON.stringify(payload).length>7500000){throw new Error('画像の合計容量が大きすぎます。画像を減らしてください。')}
-    const response=await fetch(API,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-admin-password':adminPassword},body:JSON.stringify({data:payload,updateMessage:updateMessage||'当番表を更新しました',announceLatest:announceLatest===true})});
+    const response=await fetch(API,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-admin-password':adminPassword},body:JSON.stringify({data:payload,rosterVersion,updateMessage:updateMessage||'当番表を更新しました',announceLatest:announceLatest===true})});
     const body=await response.json().catch(function(){return{}});if(!response.ok)throw new Error(body.error||'保存できませんでした。');saveCache();render();showSaveNotice(successMessage||'保存しました');if(announceLatest)window.refreshBoardLatestUpdate?.();return true;
   }
 
@@ -430,51 +431,103 @@
   }
   window.confirmTemporaryDutyRosters=confirmTemporaryDutyRosters;
 
+  async function compactOriginal(data){
+    if(data.length<650000)return data;
+    const img=new Image();img.src=data;await img.decode();
+    const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.round(img.naturalWidth*scale);canvas.height=Math.round(img.naturalHeight*scale);
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return data;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const jpeg=canvas.toDataURL('image/jpeg',0.9);
+    return jpeg.startsWith('data:image/jpeg;')&&jpeg.length<data.length?jpeg:data;
+  }
+
+  let reviewedImages=null;
   async function addImages(){
-    const files=Array.from(fileInput.files||[]);if(!files.length){alert('追加する画像を選択してください。');return}if(images.length+files.length>8){alert('当番表は8枚まで保存できます。');return}
-    for(const file of files){if(!/^image\/(jpeg|png|webp)$/i.test(file.type)&&!(/\.(jpe?g|png|webp)$/i.test(file.name))){alert('JPEG・PNG・WebP画像を選択してください。');return}if(file.size>4*1024*1024){alert(file.name+' は4MBを超えています。');return}}
-    saveBtn.disabled=true;saveBtn.textContent='読み取り・確認中…';const previous=images.slice();
+    const files=Array.from(fileInput.files||[]);
+    if(!files.length||fileInput.disabled)return;
+    for(const file of files){
+      if(!/^image\/(jpeg|png|webp)$/i.test(file.type)&&!(/\.(jpe?g|png|webp)$/i.test(file.name))){alert('JPEG・PNG・WebP画像を選択してください。');return;}
+      if(file.size>4*1024*1024){alert(file.name+' は4MBを超えています。');return;}
+    }
+    fileInput.disabled=true;
+    saveBtn.hidden=false;saveBtn.disabled=true;
+    const pending=reviewedImages||[];
     try{
-      const pending=[];
-      for(const file of files){
-        const data=await readAsDataUrl(file),table=await window.readDutyImage(data);
-        if(!table)return;
-        if(images.concat(pending).some(item=>item.table&&item.table.temporary!==true&&item.table.year===table.year&&item.table.month===table.month))throw new Error('同じ月の通常当番表が登録されています。原本一覧を確認してください。');
-        pending.push({id:'duty-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),name:file.name,data:data,src:'',table:table});
+      if(!reviewedImages){
+        for(const [index,file] of files.entries()){
+          saveBtn.textContent='画像を読み取り中…';
+          const data=await readAsDataUrl(file);
+          const tables=await window.readDutyImage(data,{
+            families:replacementFamilies,filename:file.name,
+            actionLabel:index===files.length-1?'この内容で登録':'次の画像へ',
+            onStage:label=>{saveBtn.textContent=label;}
+          });
+          if(!tables)return;
+          const stored=await compactOriginal(data);
+          for(const table of tables){
+            pending.push({id:'duty-'+crypto.randomUUID(),name:file.name,data:stored,src:'',table});
+          }
+        }
+        reviewedImages=pending;
       }
-      images=images.concat(pending);await persist('当番表を保存しました','当番表を更新しました',true);fileInput.value='';
-    }catch(e){images=previous;render();alert(e.message||'保存できませんでした。')}finally{saveBtn.disabled=false;saveBtn.textContent='画像から表を作成'}
+      saveBtn.textContent='登録中…';
+      // Refresh after the potentially long review, including changes approved in the meantime.
+      const response=await fetch(API+'&version=1',{cache:'no-store',headers:requestHeaders(true)});
+      if(!response.ok)throw new Error('最新の当番表を取得できませんでした。');
+      const body=await response.json(),latest=normalize(body.data),merged=latest.images.slice();
+      if(!Object.hasOwn(body,'rosterVersion'))throw new Error('最新の保存機能を待ってから再登録してください。');
+      if(pending.every(item=>merged.some(saved=>saved.id===item.id))){
+        images=merged;changes=latest.changes;render();saveCache();
+        reviewedImages=null;fileInput.value='';showSaveNotice('当番表は登録済みです');return;
+      }
+      if(merged.length+pending.length>8)throw new Error('当番表は月ごとに保存します。保存できるのは合計8枚までです。');
+      for(const item of pending){
+        const table=item.table;
+        if(!table.temporary&&merged.some(item=>item.table&&item.table.temporary!==true&&item.table.year===table.year&&item.table.month===table.month))
+          throw new Error('同じ月の通常当番表が登録されています。');
+        if(table.temporary&&merged.some(other=>{
+          const t=other.table;
+          return t?.temporary&&t.year===table.year&&t.month===table.month&&
+            (t.grades||[2,1]).some(g=>table.grades.includes(g))&&
+            t.rows.some(row=>table.rows.some(r=>r[0]===row[0]));
+        }))throw new Error('同じ日・学年の臨時当番表がすでに登録されています。');
+        merged.push(item);
+      }
+      dutyChangeMutationInFlight=true;
+      changes=latest.changes;images=merged;
+      try{
+        await persist('当番表を登録しました','当番表を更新しました',true,body.rosterVersion);
+      }catch(e){images=latest.images;render();throw e;}
+      finally{dutyChangeMutationInFlight=false;}
+      reviewedImages=null;fileInput.value='';
+    }catch(e){alert(e.message||'保存できませんでした。');}
+    finally{
+      fileInput.disabled=false;saveBtn.disabled=false;
+      saveBtn.hidden=!fileInput.files.length;saveBtn.textContent=reviewedImages?'確認した内容で再登録':'同じ画像をもう一度読み取る';
+    }
   }
 
   async function move(index,direction){const next=index+direction;if(next<0||next>=images.length)return;const previous=images.slice();[images[index],images[next]]=[images[next],images[index]];render();try{await persist('並び順を保存しました','当番表の並び順を変更しました')}catch(e){images=previous;render();alert(e.message||'並び順を保存できませんでした。')}}
 
   function rosterNamesForDate(date){
-    const map=new Map();
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))return[];
-    images.forEach(function(image){
-      if(!canViewRoster(image))return;
-      const table=image.table;if(!table)return;
-      const prefix=table.year+'-'+String(table.month).padStart(2,'0')+'-';
-      if(!String(date).startsWith(prefix))return;
-      const day=Number(String(date).slice(-2));
-      const row=table.rows.find(function(r){return Number(r&&r[0])===day});
-      if(!row)return;
-      const grades=table.grades||[2,1];
-      row.slice(2,2+grades.length*2).forEach(function(name,index){
-        const clean=cleanName(name);if(!clean)return;
-        const grade=String(grades[Math.floor(index/2)]);
-        const current=window.DutyRosterData.applyChanges(table,row[0],grade,clean,changes);
-        const currentName=cleanName(current&&current.value)||clean;
-        map.set(grade+'|'+currentName,{grade:grade,name:currentName});
-      });
-    });
-    return Array.from(map.values()).sort(function(a,b){return Number(b.grade)-Number(a.grade)||a.name.localeCompare(b.name,'ja')});
+    const people=new Map();
+    for(const person of rosterDutySlotsForDate(date)){
+      const key=personOptionValue(person),existing=people.get(key);
+      if(!existing)people.set(key,{...person});
+      else if(person.shift&&existing.shift!==person.shift)existing.shift='午前・午後';
+    }
+    return Array.from(people.values()).sort((a,b)=>Number(b.grade)-Number(a.grade)||a.name.localeCompare(b.name,'ja'));
   }
+
   function rosterReplacementCandidates(date){
     return window.DutyGradePolicy.replacementCandidates(images,date,replacementFamilies,window.DutyRosterData.tableForImage,canViewRoster);
   }
   function todayYmd(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-  function rosterDates(){const today=todayYmd(),out=[];images.forEach(function(image){if(!canViewRoster(image))return;const table=image.table;if(!table)return;table.rows.forEach(function(row){const date=tableDate(table,row[0]);if(date>=today)out.push({date:date,label:table.year+'年'+table.month+'月'+row[0]+'日（'+row[1]+'）',table:table,row:row})})});return out.sort(function(a,b){return a.date.localeCompare(b.date)})}
+  function rosterDates(){const today=todayYmd(),out=[];images.forEach(function(image){if(!canViewRoster(image))return;const table=image.table;if(!table)return;table.rows.forEach(function(row){const date=tableDate(table,row[0]);if(date>=today)out.push({date:date,label:table.year+'年'+table.month+'月'+row[0]+'日（'+row[1]+'）',table:table,row:row})})});return Array.from(new Map(out.map(entry=>[entry.date,entry])).values()).sort(function(a,b){return a.date.localeCompare(b.date)})}
   function rosterHasMonth(date){return images.some(function(image){return image.table&&date.startsWith(image.table.year+'-'+String(image.table.month).padStart(2,'0')+'-')})}
   function requestExpired(item){const t=Date.parse(item&&item.approvalExpiresAt||'');return item&&item.status==='pending'&&Number.isFinite(t)&&Date.now()>t}
   function requestStatusLabel(status,item){if(status==='approved')return'反映済み';if(status==='rejected')return'却下済み';if(requestExpired(item))return'承認期限切れ・再申請待ち';return'確認待ち'}
@@ -752,7 +805,7 @@
     let opts='<option value="">選択してください</option>';
     ['3','2','1'].forEach(function(g){
       const group=names.filter(function(x){return x.grade===g&&window.DutyRosterData.nameKey(personOptionValue(x))!==window.DutyRosterData.nameKey(excludeValue)});if(!group.length)return;
-      opts+='<optgroup label="'+g+'年生">'+group.map(function(x){return'<option value="'+escapeHtml(personOptionValue(x))+'">'+g+'年・'+escapeHtml(octoberDisplayName(x.name,g,date))+'</option>'}).join('')+'</optgroup>';
+      opts+='<optgroup label="'+g+'年生">'+group.map(function(x){return'<option value="'+escapeHtml(personOptionValue(x))+'">'+g+'年・'+escapeHtml(octoberDisplayName(x.name,g,date))+(x.shift?'（'+x.shift+'）':'')+'</option>'}).join('')+'</optgroup>';
     });
     return opts;
   }
@@ -779,7 +832,7 @@
         const grade=String(grades[Math.floor(index/2)]);
         const applied=window.DutyRosterData.applyChanges(table,row[0],grade,original,changes);
         const current=cleanName(applied&&applied.value)||original;
-        slots.push({grade:grade,name:current});
+        slots.push({grade:grade,name:current,shift:table.splitShifts?(index%2?'午後':'午前'):''});
       });
     });
     return slots;
@@ -787,10 +840,10 @@
   function dutySlotOptions(excludeValue){
     let html='<option value="">選択してください</option>';
     rosterDates().forEach(function(d){
-      rosterDutySlotsForDate(d.date).forEach(function(person){
+      rosterNamesForDate(d.date).forEach(function(person){
         const value=dutySlotValue(d.date,person);
         if(value===excludeValue)return;
-        html+='<option value="'+escapeHtml(value)+'">'+escapeHtml(displayDate(d.date)+'　'+person.grade+'年・'+octoberDisplayName(person.name,person.grade,d.date))+'</option>';
+        html+='<option value="'+escapeHtml(value)+'">'+escapeHtml(displayDate(d.date)+'　'+person.grade+'年・'+octoberDisplayName(person.name,person.grade,d.date)+(person.shift?'（'+person.shift+'）':''))+'</option>';
       });
     });
     return html;
@@ -1237,6 +1290,7 @@
   document.getElementById('submitDutyRequest')?.addEventListener('click',submitRequest);
   if(hasLegacyChangeForm)pasteChangeBtn.addEventListener('click',pasteChangeText);
   if(hasLegacyChangeForm)saveChangesBtn.addEventListener('click',saveChanges);saveBtn.addEventListener('click',addImages);
+  fileInput.addEventListener('change',()=>{reviewedImages=null;addImages();});
   document.addEventListener('visibilitychange',function(){if(!document.hidden){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();}});
   window.addEventListener('focus',function(){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();});
   document.addEventListener('yachiyo:admin-session-active',function(){load();});

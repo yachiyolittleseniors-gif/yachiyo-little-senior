@@ -1214,6 +1214,11 @@ export default async (request, context) => {
         return json({ data: Array.isArray(documents) ? documents : [] });
       }
 
+      if (section === "duty-roster" && url.searchParams.get("version") === "1") {
+        const entry = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+        return json({ data: entry?.data ?? null, rosterVersion: entry?.etag ?? null });
+      }
+
       let data = section === "hero" && url.searchParams.get("manifest") === "1"
         ? await readHeroManifestData(store, key)
         : await store.get(key, { type: "json", consistency: "strong" });
@@ -2612,7 +2617,14 @@ export default async (request, context) => {
       }, 413);
     }
 
-    await store.setJSON(key, body.data);
+    if (section === "duty-roster" && Object.hasOwn(body, "rosterVersion")) {
+      const version = body.rosterVersion;
+      if (version !== null && (typeof version !== "string" || !version)) return json({ error: "保存状態を確認できませんでした。" }, 400);
+      const result = await store.setJSON(key, body.data, version === null ? { onlyIfNew: true } : { onlyIfMatch: version });
+      if (!result.modified) return json({ error: "確認中に当番表が更新されました。「確認した内容で再登録」を押してください。" }, 409);
+    } else {
+      await store.setJSON(key, body.data);
+    }
     if (section === "hero") heroManifestSnapshot = null;
 
     if (section === "duty-roster" && body?.announceLatest === true) {

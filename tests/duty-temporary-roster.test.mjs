@@ -62,3 +62,31 @@ test('temporary duty supports multiple grades and two names per selected grade',
   assert.match(auto,/group\.grades\.forEach/);
   assert.match(board,/board-duty-auto-test\.js\?v=[a-zA-Z0-9-]+/);
 });
+
+test('split shifts appear in the change form with their grade and time, including dates across years',()=>{
+  const data=readFileSync(new URL('../duty-roster-data.js',import.meta.url),'utf8');
+  const table=(year,month,day)=>({year,month,grades:[1,2],temporary:true,splitShifts:true,activityDays:[],
+    rows:[[day,'月','午前甲','—','午前乙','午後乙']]});
+  const images=[{table:table(2026,12,28)},{table:table(2027,1,4)}];
+  const context={window:{},images,changes:[],canViewRoster:()=>true};
+  vm.runInNewContext(data,context);
+  context.cleanName=context.window.DutyRosterData.cleanName;
+  const section=(start,end)=>roster.slice(roster.indexOf('  function '+start+'('),roster.indexOf('  function '+end+'('));
+  vm.runInNewContext(section('personOptionValue','parsePersonOption')+
+    section('rosterNamesForDate','rosterReplacementCandidates')+section('rosterDutySlotsForDate','dutySlotOptions'),context);
+  for(const date of ['2026-12-28','2027-01-04']){
+    const people=JSON.parse(JSON.stringify(context.rosterNamesForDate(date)));
+    assert.deepEqual(people.map(x=>[x.grade,x.shift,x.name]).sort(),[
+      ['1','午前','午前甲'],['2','午前','午前乙'],['2','午後','午後乙']].sort());
+  }
+  context.changes.push({date:'2027-01-04',grade:'2',from:'午後乙',to:'交代乙'});
+  assert(context.rosterNamesForDate('2027-01-04').some(p=>p.name==='交代乙'&&p.shift==='午後'));
+  assert(!context.rosterNamesForDate('2026-12-28').some(p=>p.name==='交代乙'));
+});
+
+test('a split-shift date adds its grades without affecting other dates in the same month',()=>{
+  const regular={table:{year:2027,month:1,grades:[3,2],rows:[[3,'日','a','b','c','d']]}};
+  const shifts={table:{year:2027,month:1,temporary:true,splitShifts:true,grades:[1,2],rows:[[4,'月','a','—','b','c']]}};
+  assert.deepEqual(policy.gradesForDate([regular,shifts],'2027-01-04').sort(),[1,2,3]);
+  assert.deepEqual(policy.gradesForDate([regular,shifts],'2027-01-03'),[3,2]);
+});
