@@ -1092,7 +1092,7 @@ body:after{display:none!important;content:none!important}
 #dutyExclusionFields+#dutyAutoTestCreate{grid-column:1/-1}
 </style>
 <script src="./reading-position.js?v=20261001-refresh1"></script>
-<link rel="stylesheet" href="./duty-month-grades.css?v=20261226-name-review">
+<link rel="stylesheet" href="./duty-month-grades.css?v=20261226-photo-post">
 <style>
 #dutyRequestStatusContent > .duty-change-section{margin-top:16px;padding:13px}
 #dutyRequestStatusContent .duty-change-preview{color:#5b6572;border:0;background:transparent}
@@ -1383,6 +1383,10 @@ body:after{display:none!important;content:none!important}
       <div id="dutyRosterTableList" class="duty-roster-table-list">
         <div class="duty-roster-loading">当番表を読み込んでいます。</div>
       </div>
+      <section id="temporaryDutyPhotos" hidden>
+        <h3>臨時当番表</h3>
+        <div id="temporaryDutyPhotoList" class="duty-roster-list"></div>
+      </section>
       <div class="duty-request-box" id="dutyRequestBox">
         <div class="duty-request-head"><div><span class="duty-request-kicker">CHANGE REQUEST</span><h3>当番変更を申請</h3><span id="dutyRequestPendingBadge" class="duty-request-pending-badge" hidden></span></div><button id="toggleDutyRequest" type="button" aria-expanded="false" aria-controls="dutyRequestContent">申請する</button></div>
         <div id="dutyRequestContent" hidden>
@@ -1694,8 +1698,15 @@ main.wrap{padding-bottom:38px!important}
       <div id="dutyAutoTestPreview" class="duty-auto-test-preview" hidden></div>
     </div>
 
+    <section id="temporaryDutyPhotoPost" class="duty-manual-register duty-admin-section-card">
+      <h3>臨時当番表の掲載</h3>
+      <label for="temporaryDutyPhotoInput">当番表の画像（複数選択可）</label>
+      <input id="temporaryDutyPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
+      <button id="postTemporaryDutyPhotos" type="button" disabled>画像を掲載する</button>
+    </section>
+
     <details class="duty-manual-register duty-admin-section-card">
-      <summary>臨時当番表・手動登録</summary>
+      <summary>変更申請に使う当番表を手動登録</summary>
       <div class="duty-manual-register-body">
         <button id="temporaryDutyCreateBtn" type="button">＋ 臨時当番表を作成</button>
         <div id="temporaryDutyBuilder" class="temporary-duty-builder" hidden>
@@ -1707,7 +1718,7 @@ main.wrap{padding-bottom:38px!important}
           <div id="temporaryDutyResult" hidden></div>
         </div>
         <details class="duty-manual-upload">
-          <summary>画像を手動登録</summary>
+          <summary>画像から日付・担当者を取り込む</summary>
           <label for="dutyRosterImageInput">当番表の画像（複数選択可）</label>
           <input id="dutyRosterImageInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple>
           <p id="dutyRosterAdminHelp">画像を選ぶと日付と担当者を読み取ります。内容を確認して登録すると、当番変更を申請できます。</p>
@@ -1890,7 +1901,7 @@ main.wrap{padding-bottom:38px!important}
 <script src="./duty-image-reader.js?v=20261226-name-review"></script>
 <script src="./duty-roster-data.js?v=20261225-shifts"></script>
 <script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1-shifts"></script>
-<script src="./board-duty-roster.js?v=20261226-name-review"></script>
+<script src="./board-duty-roster.js?v=20261226-photo-post"></script>
 <script src="./board-duty-auto-test.js?v=20261107-month-continuation1"></script>
 <script src="./board-rules.js?v=20261003-listcollapse1"></script>
 <script src="./board-archive.js?v=20261003-listcollapse1"></script>

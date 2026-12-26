@@ -14,12 +14,40 @@ test('temporary duty builder creates a real saved roster path instead of a place
   assert(!auto.includes('画像生成・確定保存は次の段階で接続します'));
 });
 
-test('manual image registration stays folded below the temporary builder',()=>{
-  const temporary=board.indexOf('id="temporaryDutyCreateBtn"'),manual=board.indexOf('>画像を手動登録<');
-  assert(temporary>=0&&manual>temporary);
+test('temporary image posting is the first manual option and has no review fields',()=>{
+  const form=board.match(/<section id="temporaryDutyPhotoPost"[\s\S]*?<\/section>/)?.[0];
+  assert(form);
+  assert.match(form,/id="temporaryDutyPhotoInput"/);
+  assert.match(form,/id="postTemporaryDutyPhotos"/);
+  assert.doesNotMatch(form,/dutyImageReview|type="date"|<select/);
+  const temporary=board.indexOf('id="temporaryDutyCreateBtn"'),manual=board.indexOf('>画像から日付・担当者を取り込む<');
+  assert(temporary>board.indexOf(form)&&manual>temporary);
   assert.match(board,/class="duty-manual-upload"/);
   assert.match(board,/<script\s+src="\.\/board-duty-roster\.js\?v=[^"\s]+"><\/script>/);
   assert.match(board,/duty-grade-policy\.js\?v=20261103-temp-roster1/);
+});
+
+test('a posted photo survives normalization and retry without creating dates or assignees',async()=>{
+  const data=readFileSync(new URL('../duty-roster-data.js',import.meta.url),'utf8');
+  const photo={id:'duty-photo-1',imageOnly:true,table:null,name:'年末年始.png',data:'data:image/png;base64,AA==',src:''};
+  const initial={initialized:true,images:[],changes:[]};
+  let stored=initial,writes=0;
+  const ctx={window:{},API:'/roster',requestHeaders:()=>({}),showSaveNotice(){},render(){},saveCache(){},
+    fetch:async()=>({ok:true,json:async()=>({data:stored,rosterVersion:'v1'})}),
+    persist:async(msg,update,announce,version)=>{
+      assert.equal(version,'v1');writes++;stored={...initial,images:[...ctx.images]};
+    },canViewRoster:()=>true};
+  vm.runInNewContext(data,ctx);
+  const section=(start,end)=>roster.slice(roster.indexOf(start),roster.indexOf(end));
+  vm.runInNewContext(section('  function normalize(raw)','  function normalizeRequestList')+
+    section('  async function saveUploadedRosters','  let pendingPhotos')+
+    section('  function todayYmd()','  function rosterHasMonth(')+
+    section('  function rosterDutySlotsForDate(','  function dutySlotOptions('),ctx);
+  await ctx.saveUploadedRosters([photo],true);
+  await ctx.saveUploadedRosters([photo],true);
+  assert.equal(writes,1);assert.equal(ctx.images.length,1);
+  assert.equal(ctx.images[0].imageOnly,true);assert.equal(ctx.images[0].table,null);
+  assert.equal(ctx.rosterDates().length,0);assert.equal(ctx.rosterDutySlotsForDate('2026-12-28').length,0);
 });
 
 test('temporary one-grade table is accepted while a normal one-grade table remains invalid',()=>{

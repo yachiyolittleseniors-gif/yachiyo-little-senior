@@ -27,10 +27,11 @@ test('weekday add is limited to the target month and excludes weekends and holid
   assert.match(source, /土日祝は上の一覧から選択してください/);
 });
 
-test('temporary duty builder and folded manual image fallback coexist', () => {
+test('image posting, manual input and structured image import coexist', () => {
   assert.match(source, /temporaryDutyCreateBtn|initTemporaryDuty/);
   assert.match(board, /id="temporaryDutyCreateBtn"/);
-  assert.match(board, />画像を手動登録</);
+  assert.match(board, /id="temporaryDutyPhotoInput"/);
+  assert.match(board, />画像から日付・担当者を取り込む</);
   assert.match(board, /id="dutyRosterImageInput"/);
   assert.match(board, /id="saveDutyRosterBtn"/);
 });

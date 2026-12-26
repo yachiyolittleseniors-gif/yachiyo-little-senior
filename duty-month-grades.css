@@ -1,4 +1,11 @@
 /* Keep two-grade rosters unchanged; give six-name rows room on small screens. */
+#temporaryDutyPhotoPost h3{margin:0 0 12px;color:#e2bd67}
+#temporaryDutyPhotoPost label{display:block;margin-bottom:6px}
+#temporaryDutyPhotoPost input,#temporaryDutyPhotoPost button{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+#temporaryDutyPhotoPost button:disabled{opacity:.55}
+#temporaryDutyPhotos[hidden]{display:none!important}
+#temporaryDutyPhotos h3{margin:16px 0 8px}
+#temporaryDutyPhotoList .duty-roster-image{box-sizing:border-box;max-width:100%;height:auto}
 .duty-digital-roster.has-three-grades .duty-table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .duty-digital-roster.has-three-grades table{min-width:600px}
 .duty-target-grade-field{display:block;margin:10px 0 6px;font-weight:700}

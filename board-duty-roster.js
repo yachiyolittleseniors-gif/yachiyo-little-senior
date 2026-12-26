@@ -18,6 +18,10 @@
   // Its request is started after authorization in the initial-load handler below.
   const list=document.getElementById('dutyRosterList');
   const tableList=document.getElementById('dutyRosterTableList');
+  const photoSection=document.getElementById('temporaryDutyPhotos');
+  const photoList=document.getElementById('temporaryDutyPhotoList');
+  const photoInput=document.getElementById('temporaryDutyPhotoInput');
+  const photoButton=document.getElementById('postTemporaryDutyPhotos');
   const adminList=document.getElementById('dutyRosterAdminList');
   const fileInput=document.getElementById('dutyRosterImageInput');
   const saveBtn=document.getElementById('saveDutyRosterBtn');
@@ -54,6 +58,7 @@
 
 
   if(!list||!tableList||!adminList||!fileInput||!saveBtn||!panel||!changeSection||!changeList||!changeAdminList)return;
+  if(!photoSection||!photoList||!photoInput||!photoButton)return;
 
   function cleanName(value){return window.DutyRosterData.cleanName(value)}
   function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,function(char){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]})}
@@ -98,7 +103,10 @@
     const imageList=raw&&raw.initialized===true&&Array.isArray(raw.images)?raw.images:[];
     const changeItems=raw&&raw.initialized===true&&Array.isArray(raw.changes)?raw.changes:[];
     return{
-      images:imageList.filter(function(item){return item&&typeof item==='object'&&(item.data||item.src)}).slice(0,8).map(function(item,index){return{id:String(item.id||('duty-'+index)),name:String(item.name||('当番表 '+(index+1))),data:item.data?String(item.data):'',src:item.src?String(item.src):'',testMode:item.testMode===true,table:window.DutyRosterData.tableForImage(item)}}),
+      images:imageList.filter(function(item){return item&&typeof item==='object'&&(item.data||item.src)}).slice(0,8).map(function(item,index){
+        const table=window.DutyRosterData.tableForImage(item);
+        return {id:String(item.id||('duty-'+index)),name:String(item.name||('当番表 '+(index+1))),data:item.data?String(item.data):'',src:item.src?String(item.src):'',testMode:item.testMode===true,table,...(item.imageOnly===true&&!table?{imageOnly:true}:{})};
+      }),
       changes:changeItems.filter(function(item){return item&&/^\d{4}-\d{2}-\d{2}$/.test(String(item.date||''))&&['1','2','3'].includes(String(item.grade||''))&&cleanName(item.from)&&cleanName(item.to)&&!(String(item.date)==='2026-10-24'&&cleanName(item.from)==='齋藤'&&cleanName(item.to)==='荒木')}).slice(0,300).map(function(item,index){return{id:String(item.id||('change-'+index)),requestNo:String(item.requestNo||'').slice(0,20),date:String(item.date),grade:String(item.grade),from:cleanName(item.from),to:cleanName(item.to),toGrade:String(item.toGrade||item.grade||''),status:String(item.status||'active')==='cancelled'?'cancelled':'active',createdAt:String(item.createdAt||''),cancelledAt:String(item.cancelledAt||'')}})
     };
   }
@@ -261,13 +269,16 @@
 
   function render(){
     adminList.replaceChildren();
-    const visibleImages=images.filter(function(item){return canViewRoster(item)});if(!visibleImages.length){const empty=document.createElement('div');empty.className='duty-roster-loading';empty.textContent='現在掲載中の当番表はありません。';list.replaceChildren(empty)}
-    const existingImages=new Map(Array.from(list.querySelectorAll('.duty-roster-image[data-duty-id]')).map(function(image){return[image.dataset.dutyId,image]}));
+    const existingImages=new Map([list,photoList].flatMap(container=>Array.from(container.querySelectorAll('.duty-roster-image[data-duty-id]'),image=>[image.dataset.dutyId,image])));
     const imageFragment=document.createDocumentFragment();
+    const photoFragment=document.createDocumentFragment();
     images.forEach(function(item,index){
       const sourceKey=imageSourceKey(item);let image=existingImages.get(String(item.id));
       if(!image||image.dataset.sourceKey!==sourceKey){image=document.createElement('img');image.className='duty-roster-image';image.src=imageSource(item);image.dataset.dutyId=String(item.id);image.dataset.sourceKey=sourceKey}
-      image.alt=item.name||('当番表 '+(index+1));image.loading=index===0?'eager':'lazy';image.decoding='async';if(isPublicRosterActive(item)&&canViewRoster(item))imageFragment.appendChild(image);
+      image.alt=item.imageOnly?'臨時当番表 '+item.name:item.name||('当番表 '+(index+1));image.loading=index===0?'eager':'lazy';image.decoding='async';
+      if(isPublicRosterActive(item)&&canViewRoster(item)){
+        (item.imageOnly?photoFragment:imageFragment).appendChild(image);
+      }
       const row=document.createElement('div');row.className='duty-roster-admin-item'+(item.testMode?' is-test-mode':'');const name=document.createElement('span');name.textContent=adminImageLabel(item,index);const actions=document.createElement('div');actions.className='duty-roster-admin-actions';
       const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='上へ';up.disabled=index===0;up.addEventListener('click',function(){move(index,-1)});
       const down=document.createElement('button');down.type='button';down.textContent='↓';down.title='下へ';down.disabled=index===images.length-1;down.addEventListener('click',function(){move(index,1)});
@@ -276,7 +287,15 @@
       // 公開期間が終了した原本は1年間データ保管するが、管理画面の一覧には表示しない。
       if(isPublicRosterActive(item))adminList.appendChild(row);
     });
-    if(images.length){list.replaceChildren(imageFragment);if(!list.childElementCount){const empty=document.createElement('div');empty.className='duty-roster-loading';empty.textContent='現在掲載中の当番表はありません。';list.appendChild(empty)}}renderTables();renderChanges();renderRequests();
+    photoList.replaceChildren(photoFragment);
+    photoSection.hidden=!photoList.childElementCount;
+    list.replaceChildren(imageFragment);
+    if(!list.childElementCount){
+      const empty=document.createElement('div');empty.className='duty-roster-loading';
+      empty.textContent=photoSection.hidden?'現在掲載中の当番表はありません。':'臨時当番表の原本は当番表欄に表示しています。';
+      list.appendChild(empty);
+    }
+    renderTables();renderChanges();renderRequests();
   }
 
   async function load(){
@@ -445,19 +464,88 @@
     return jpeg.startsWith('data:image/jpeg;')&&jpeg.length<data.length?jpeg:data;
   }
 
+  function validateImageFiles(files){
+    if(files.length>8)throw new Error('一度に選べる画像は8枚までです。');
+    for(const file of files){
+      if(!/^image\/(jpeg|png|webp)$/i.test(file.type)&&!(/\.(jpe?g|png|webp)$/i.test(file.name))){
+        throw new Error('JPEG・PNG・WebP画像を選択してください。');
+      }
+      if(file.size>4*1024*1024)throw new Error(file.name+' は4MBを超えています。');
+    }
+  }
+
+  async function saveUploadedRosters(pending,imageOnly){
+    const response=await fetch(API+'&version=1',{cache:'no-store',headers:requestHeaders(true)});
+    if(!response.ok)throw new Error('最新の当番表を取得できませんでした。');
+    const body=await response.json(),latest=normalize(body.data),merged=latest.images.slice();
+    if(!Object.hasOwn(body,'rosterVersion'))throw new Error('ページを再読み込みして、もう一度お試しください。');
+    const savedIds=new Set(merged.map(item=>item.id));
+    const missing=pending.filter(item=>!savedIds.has(item.id));
+    if(!missing.length){
+      images=merged;changes=latest.changes;render();saveCache();
+      showSaveNotice(imageOnly?'臨時当番表は掲載済みです':'当番表は登録済みです');return;
+    }
+    if(merged.length+missing.length>8)throw new Error('当番表は合計8枚までです。古い当番表を整理してください。');
+    for(const item of missing){
+      const table=item.table;
+      if(table&&!table.temporary&&merged.some(item=>item.table&&item.table.temporary!==true&&item.table.year===table.year&&item.table.month===table.month))
+        throw new Error('同じ月の通常当番表が登録されています。');
+      if(table?.temporary&&merged.some(other=>{
+        const t=other.table;
+        return t?.temporary&&t.year===table.year&&t.month===table.month&&
+          (t.grades||[2,1]).some(g=>table.grades.includes(g))&&
+          t.rows.some(row=>table.rows.some(r=>r[0]===row[0]));
+      }))throw new Error('同じ日・学年の臨時当番表がすでに登録されています。');
+      merged.push(item);
+    }
+    dutyChangeMutationInFlight=true;
+    changes=latest.changes;images=merged;
+    try{
+      await persist(imageOnly?'臨時当番表を掲載しました':'当番表を登録しました',imageOnly?'臨時当番表を掲載しました':'当番表を更新しました',true,body.rosterVersion);
+    }catch(e){images=latest.images;render();throw e;}
+    finally{dutyChangeMutationInFlight=false;}
+  }
+
+  let pendingPhotos=null;
+  async function postTemporaryPhotos(){
+    const files=Array.from(photoInput.files||[]);
+    if(!files.length||photoInput.disabled||fileInput.disabled)return;
+    photoInput.disabled=photoButton.disabled=fileInput.disabled=saveBtn.disabled=true;
+    photoButton.textContent='掲載中…';
+    try{
+      validateImageFiles(files);
+      if(!pendingPhotos){
+        const prepared=[];
+        for(const file of files){
+          let source=file;
+          if(!file.type||file.type==='application/octet-stream'){
+            const ext=file.name.split('.').pop().toLowerCase();
+            source=file.slice(0,file.size,'image/'+(ext==='jpg'?'jpeg':ext));
+          }
+          const data=await compactOriginal(await readAsDataUrl(source));
+          prepared.push({id:'duty-photo-'+crypto.randomUUID(),name:file.name.slice(0,160),data,src:'',imageOnly:true,table:null});
+        }
+        pendingPhotos=prepared;
+      }
+      await saveUploadedRosters(pendingPhotos,true);
+      pendingPhotos=null;photoInput.value='';
+    }catch(e){alert(e.message||'臨時当番表を掲載できませんでした。');}
+    finally{
+      fileInput.disabled=saveBtn.disabled=photoInput.disabled=false;
+      photoButton.disabled=!photoInput.files.length;photoButton.textContent='画像を掲載する';
+    }
+  }
+
   let reviewedImages=null;
   async function addImages(){
     const files=Array.from(fileInput.files||[]);
-    if(!files.length||fileInput.disabled)return;
-    for(const file of files){
-      if(!/^image\/(jpeg|png|webp)$/i.test(file.type)&&!(/\.(jpe?g|png|webp)$/i.test(file.name))){alert('JPEG・PNG・WebP画像を選択してください。');return;}
-      if(file.size>4*1024*1024){alert(file.name+' は4MBを超えています。');return;}
-    }
-    fileInput.disabled=true;
-    saveBtn.hidden=false;saveBtn.disabled=true;
-    const pending=reviewedImages||[];
+    if(!files.length||fileInput.disabled||photoInput.disabled)return;
+    fileInput.disabled=saveBtn.disabled=photoInput.disabled=photoButton.disabled=true;
+    saveBtn.hidden=false;
     try{
+      validateImageFiles(files);
       if(!reviewedImages){
+        const pending=[];
         if(!replacementFamilies)loadRequests();
         for(const [index,file] of files.entries()){
           saveBtn.textContent='画像を読み取り中…';
@@ -476,38 +564,12 @@
         reviewedImages=pending;
       }
       saveBtn.textContent='登録中…';
-      // Refresh after the potentially long review, including changes approved in the meantime.
-      const response=await fetch(API+'&version=1',{cache:'no-store',headers:requestHeaders(true)});
-      if(!response.ok)throw new Error('最新の当番表を取得できませんでした。');
-      const body=await response.json(),latest=normalize(body.data),merged=latest.images.slice();
-      if(!Object.hasOwn(body,'rosterVersion'))throw new Error('最新の保存機能を待ってから再登録してください。');
-      if(pending.every(item=>merged.some(saved=>saved.id===item.id))){
-        images=merged;changes=latest.changes;render();saveCache();
-        reviewedImages=null;fileInput.value='';showSaveNotice('当番表は登録済みです');return;
-      }
-      if(merged.length+pending.length>8)throw new Error('当番表は月ごとに保存します。保存できるのは合計8枚までです。');
-      for(const item of pending){
-        const table=item.table;
-        if(!table.temporary&&merged.some(item=>item.table&&item.table.temporary!==true&&item.table.year===table.year&&item.table.month===table.month))
-          throw new Error('同じ月の通常当番表が登録されています。');
-        if(table.temporary&&merged.some(other=>{
-          const t=other.table;
-          return t?.temporary&&t.year===table.year&&t.month===table.month&&
-            (t.grades||[2,1]).some(g=>table.grades.includes(g))&&
-            t.rows.some(row=>table.rows.some(r=>r[0]===row[0]));
-        }))throw new Error('同じ日・学年の臨時当番表がすでに登録されています。');
-        merged.push(item);
-      }
-      dutyChangeMutationInFlight=true;
-      changes=latest.changes;images=merged;
-      try{
-        await persist('当番表を登録しました','当番表を更新しました',true,body.rosterVersion);
-      }catch(e){images=latest.images;render();throw e;}
-      finally{dutyChangeMutationInFlight=false;}
+      await saveUploadedRosters(reviewedImages,false);
       reviewedImages=null;fileInput.value='';
     }catch(e){alert(e.message||'保存できませんでした。');}
     finally{
-      fileInput.disabled=false;saveBtn.disabled=false;
+      fileInput.disabled=saveBtn.disabled=photoInput.disabled=false;
+      photoButton.disabled=!photoInput.files.length;
       saveBtn.hidden=!fileInput.files.length;saveBtn.textContent=reviewedImages?'確認した内容で再登録':'同じ画像をもう一度読み取る';
     }
   }
@@ -1291,6 +1353,8 @@
   document.getElementById('submitDutyRequest')?.addEventListener('click',submitRequest);
   if(hasLegacyChangeForm)pasteChangeBtn.addEventListener('click',pasteChangeText);
   if(hasLegacyChangeForm)saveChangesBtn.addEventListener('click',saveChanges);saveBtn.addEventListener('click',addImages);
+  photoInput.addEventListener('change',()=>{pendingPhotos=null;photoButton.disabled=!photoInput.files.length;});
+  photoButton.addEventListener('click',postTemporaryPhotos);
   fileInput.addEventListener('change',()=>{reviewedImages=null;addImages();});
   document.addEventListener('visibilitychange',function(){if(!document.hidden){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();}});
   window.addEventListener('focus',function(){syncPendingRequestCount();loadRequests();if(isAdminViewing()&&!dutyChangeMutationInFlight)load();});
