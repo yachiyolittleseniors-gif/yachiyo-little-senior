@@ -280,27 +280,41 @@ function initTemporaryDuty(){
   var open=document.getElementById('temporaryDutyCreateBtn'),box=document.getElementById('temporaryDutyBuilder'),rows=document.getElementById('temporaryDutyRows'),add=document.getElementById('temporaryDutyAddDate'),make=document.getElementById('temporaryDutyPreview'),result=document.getElementById('temporaryDutyResult');
   if(!open||!box||!rows||!add||!make||!result||open.dataset.bound==='1')return;open.dataset.bound='1';
   var pendingDetails=[];
+  function clearPreview(){
+    result.hidden=true;
+    pendingDetails=[];
+  }
+  rows.addEventListener('input',clearPreview);
+  rows.addEventListener('change',clearPreview);
   function row(){
     var d=document.createElement('div');d.className='temporary-duty-row';
     d.innerHTML='<label class="tmp-date-field"><span class="tmp-field-label">日付</span><input type="date" class="tmp-date" aria-label="日付"></label><div class="tmp-grade-field"><span class="tmp-field-label">対象学年（複数選択可）</span><div class="tmp-grade-options"><label class="tmp-grade-option"><input type="checkbox" value="3"><span>3年</span></label><label class="tmp-grade-option"><input type="checkbox" value="2" checked><span>2年</span></label><label class="tmp-grade-option"><input type="checkbox" value="1" checked><span>1年</span></label></div><div class="tmp-grade-names"></div></div><label class="tmp-slot-field"><span class="tmp-field-label">時間帯</span><select class="tmp-slot" aria-label="時間帯"><option value="午前">午前</option><option value="午後">午後</option><option value="終日" selected>終日</option></select></label><button type="button" class="tmp-remove">削除</button>';
     var gradeNames=d.querySelector('.tmp-grade-names');
-    function syncGradeNames(){
-      var selected=Array.from(d.querySelectorAll('.tmp-grade-option input:checked')).map(function(input){return input.value;});
-      var current={};gradeNames.querySelectorAll('input[data-grade]').forEach(function(input){current[input.dataset.grade]=input.value;});
-      gradeNames.replaceChildren();
-      selected.forEach(function(grade){
-        var field=document.createElement('label');field.className='tmp-grade-name-row';
-        var label=document.createElement('span');label.textContent=grade+'年';
-        var input=document.createElement('input');input.type='text';input.className='tmp-names';input.dataset.grade=grade;input.setAttribute('aria-label',grade+'年の担当者2名');input.placeholder='担当2名（例：石山・加藤）';input.value=current[grade]||'';
-        field.append(label,input);gradeNames.appendChild(field);
-      });
-      result.hidden=true;pendingDetails=[];
-    }
-    d.querySelectorAll('.tmp-grade-option input').forEach(function(input){input.addEventListener('change',syncGradeNames);});
-    syncGradeNames();
-    d.querySelector('.tmp-remove').onclick=function(){d.remove();result.hidden=true;pendingDetails=[];};rows.appendChild(d);
+    d.querySelectorAll('.tmp-grade-option input').forEach(function(checkbox){
+      var group=document.createElement('div');
+      group.className='tmp-grade-assignees';
+      group.hidden=!checkbox.checked;
+      for(var person=1;person<=2;person++){
+        var field=document.createElement('label');
+        field.className='tmp-assignee-field';
+        var caption=document.createElement('span');
+        caption.className='tmp-field-label';
+        caption.textContent=checkbox.value+'年・担当者'+person;
+        var input=document.createElement('input');
+        input.type='text';
+        input.className='tmp-assignee';
+        input.dataset.grade=checkbox.value;
+        input.autocomplete='off';
+        field.append(caption,input);
+        group.appendChild(field);
+      }
+      gradeNames.appendChild(group);
+      checkbox.addEventListener('change',function(){group.hidden=!checkbox.checked;});
+    });
+    d.querySelector('.tmp-remove').onclick=function(){d.remove();clearPreview();};
+    rows.appendChild(d);
+    clearPreview();
   }
-  function splitNames(value){return String(value||'').normalize('NFKC').split(/[・、,，\/／\s　]+/).map(function(v){return v.trim();}).filter(Boolean);}
   function weekday(year,month,day){return ['日','月','火','水','木','金','土'][new Date(year,month-1,day).getDay()];}
   function makeCanvas(group){
     var entries=group.entries.slice().sort(function(a,b){return a.day-b.day}),canvas=document.createElement('canvas');
@@ -337,9 +351,13 @@ function initTemporaryDuty(){
       if(!date){alert((i+1)+'行目の日付を選択してください。');return;}
       if(!grades.length){alert((i+1)+'行目の対象学年を1つ以上選択してください。');return;}
       for(var g=0;g<grades.length;g++){
-        var grade=grades[g],input=r.querySelector('.tmp-grade-names input[data-grade="'+grade+'"]'),names=splitNames(input&&input.value);
-        if(names.length!==2){alert((i+1)+'行目の'+grade+'年の担当者2名を確認してください。「山田・佐藤」のように入力してください。');return;}
-        namesByGrade[grade]=names;
+        var grade=grades[g],inputs=r.querySelectorAll('.tmp-assignee[data-grade="'+grade+'"]');
+        namesByGrade[grade]=[];
+        for(var person=0;person<inputs.length;person++){
+          var name=inputs[person].value.trim();
+          if(!name){alert((i+1)+'行目の'+grade+'年の担当者'+(person+1)+'を入力してください。');inputs[person].focus();return;}
+          namesByGrade[grade].push(name);
+        }
       }
       var parts=date.split('-').map(Number),dt=new Date(parts[0],parts[1]-1,parts[2]);if(dt.getFullYear()!==parts[0]||dt.getMonth()+1!==parts[1]||dt.getDate()!==parts[2]){alert((i+1)+'行目の日付を確認してください。');return;}
       for(var g2=0;g2<grades.length;g2++){var duplicate=date+'|'+grades[g2];if(seen.has(duplicate)){alert('同じ日・同じ学年は1件までです。'+date+' '+grades[g2]+'年を確認してください。');return;}seen.add(duplicate);}

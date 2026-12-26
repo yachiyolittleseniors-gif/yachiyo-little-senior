@@ -1719,7 +1719,7 @@ main.wrap{padding-bottom:38px!important}
         <button id="temporaryDutyCreateBtn" type="button">＋ 臨時当番表を作成</button>
         <div id="temporaryDutyBuilder" class="temporary-duty-builder" hidden>
           <b>臨時当番表</b>
-          <p>夏休みの急な練習・大会など、月間当番表の確定後に追加された日はこちらで作成します。日付・学年・時間帯・担当者2名を入力してください。</p>
+          <p>日付と時間帯を選び、学年ごとに担当者2名を入力してください。案を確認して確定すると、当番表に「臨時」と表示され、当番変更申請が使えます。</p>
           <div id="temporaryDutyRows"></div>
           <button id="temporaryDutyAddDate" type="button">＋ 日付を追加</button>
           <button id="temporaryDutyPreview" type="button">臨時当番表（案）を作成</button>
@@ -1905,7 +1905,7 @@ main.wrap{padding-bottom:38px!important}
 <script src="./duty-roster-data.js?v=20261225-shifts"></script>
 <script id="duty-month-grade-policy" src="./duty-grade-policy.js?v=20261103-temp-roster1-shifts"></script>
 <script src="./board-duty-roster.js?v=20261226-direct-photo"></script>
-<script src="./board-duty-auto-test.js?v=20261107-month-continuation1"></script>
+<script src="./board-duty-auto-test.js?v=20261226-temp-assignees"></script>
 <script src="./board-rules.js?v=20261003-listcollapse1"></script>
 <script src="./board-archive.js?v=20261003-listcollapse1"></script>
 
@@ -2431,33 +2431,30 @@ main.wrap{padding-bottom:38px!important}
 }
 #temporaryDutyRows .tmp-grade-names{
   display:grid!important;
+  grid-template-columns:minmax(0,1fr);
   gap:8px!important;
   margin-top:2px!important;
 }
-#temporaryDutyRows .tmp-grade-name-row{
-  display:grid!important;
-  grid-template-columns:44px minmax(0,1fr)!important;
-  gap:8px!important;
-  align-items:center!important;
-  width:100%!important;
-}
-#temporaryDutyRows .tmp-grade-name-row>span{
-  display:grid!important;
-  place-items:center!important;
-  min-height:48px!important;
-  border:1px solid rgba(199,154,59,.55)!important;
-  border-radius:9px!important;
-  background:#0b1d33!important;
-  color:#e2bd67!important;
-  -webkit-text-fill-color:#e2bd67!important;
-  font-size:12px!important;
-  font-weight:900!important;
-}
-#temporaryDutyRows .tmp-grade-name-row .tmp-names{
-  width:100%!important;
-  min-width:0!important;
-  min-height:48px!important;
+#temporaryDutyRows .tmp-grade-assignees:not([hidden]),
+#temporaryDutyRows .tmp-assignee-field{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:6px;
+  min-width:0;
   margin:0!important;
+  padding:0!important;
+}
+#temporaryDutyRows .tmp-grade-assignees[hidden]{display:none!important}
+#temporaryDutyRows .tmp-assignee-field .tmp-assignee{
+  box-sizing:border-box;
+  width:100%!important;
+  min-width:0;
+  margin:0!important;
+  padding:6px 10px!important;
+  font-size:16px!important;
+  color:#17202b!important;
+  -webkit-text-fill-color:#17202b!important;
+  background:#fff!important;
 }
 #temporaryDutyRows .tmp-slot-field .tmp-slot{
   width:100%!important;
